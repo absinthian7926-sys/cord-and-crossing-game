@@ -1,0 +1,242 @@
+{
+  "timestamp": "2026-12-14T23:35:46.460Z",
+  "sampleWindowMs": 1750,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "browser": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36",
+    "platform": "Win32",
+    "hardwareConcurrency": 24,
+    "deviceMemory": 32
+  },
+  "results": {
+    "Low.spawn": {
+      "fps": 9.372949667257014,
+      "frameTimeMeanMs": 103.73125000006985,
+      "frameTimeP95Ms": 291.5,
+      "onePercentLowFps": 3.4305317324185247,
+      "drawCalls": 69,
+      "triangles": 193774,
+      "qualityTier": "Low",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Low.shelf": {
+      "fps": 12.351543942992874,
+      "frameTimeMeanMs": 81.52631578947368,
+      "frameTimeP95Ms": 88.60000000149012,
+      "onePercentLowFps": 11.286681715385797,
+      "drawCalls": 42,
+      "triangles": 152980,
+      "qualityTier": "Low",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Low.camp": {
+      "fps": 11.585248117388847,
+      "frameTimeMeanMs": 86.34736842103302,
+      "frameTimeP95Ms": 98.90000000037253,
+      "onePercentLowFps": 10.111223458000337,
+      "drawCalls": 117,
+      "triangles": 206320,
+      "qualityTier": "Low",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Low.pause": {
+      "fps": 12.50480954213607,
+      "frameTimeMeanMs": 81.66315789471723,
+      "frameTimeP95Ms": 99.70000000111759,
+      "onePercentLowFps": 10.030090270700004,
+      "drawCalls": 117,
+      "triangles": 206320,
+      "qualityTier": "Low",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Low.hollowArrival": {
+      "fps": 28.434160211775083,
+      "frameTimeMeanMs": 44.97111111113595,
+      "frameTimeP95Ms": 47.09999999962747,
+      "onePercentLowFps": 2.594033722438392,
+      "drawCalls": 58,
+      "triangles": 33134,
+      "qualityTier": "Low",
+      "devicePixelRatio": 1,
+      "scene": "hollow",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Low.hollowFight": {
+      "fps": 31.36332451237541,
+      "frameTimeMeanMs": 31.81020408165546,
+      "frameTimeP95Ms": 33.19999999925494,
+      "onePercentLowFps": 27.548209365825755,
+      "drawCalls": 47,
+      "triangles": 35944,
+      "qualityTier": "Low",
+      "devicePixelRatio": 1,
+      "scene": "hollow",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Medium.spawn": {
+      "fps": 4.091318222726375,
+      "frameTimeMeanMs": 187.95555555572113,
+      "frameTimeP95Ms": 698.4000000003725,
+      "onePercentLowFps": 1.4318442153486062,
+      "drawCalls": 73,
+      "triangles": 291641,
+      "qualityTier": "Medium",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Medium.shelf": {
+      "fps": 7.995202878276013,
+      "frameTimeMeanMs": 124.73333333333333,
+      "frameTimeP95Ms": 127.29999999888241,
+      "onePercentLowFps": 7.8554595444523105,
+      "drawCalls": 45,
+      "triangles": 240095,
+      "qualityTier": "Medium",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Medium.camp": {
+      "fps": 8.371314296347427,
+      "frameTimeMeanMs": 119.56000000002483,
+      "frameTimeP95Ms": 124.89999999850988,
+      "onePercentLowFps": 8.0064051241948,
+      "drawCalls": 118,
+      "triangles": 293423,
+      "qualityTier": "Medium",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Medium.pause": {
+      "fps": 8.379108090497274,
+      "frameTimeMeanMs": 120.2642857142325,
+      "frameTimeP95Ms": 134.19999999925494,
+      "onePercentLowFps": 7.451564828655379,
+      "drawCalls": 118,
+      "triangles": 293423,
+      "qualityTier": "Medium",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Medium.hollowArrival": {
+      "fps": 17.805915520816466,
+      "frameTimeMeanMs": 57.841379310357674,
+      "frameTimeP95Ms": 65.40000000037253,
+      "onePercentLowFps": 15.128593040932463,
+      "drawCalls": 61,
+      "triangles": 33137,
+      "qualityTier": "Medium",
+      "devicePixelRatio": 1,
+      "scene": "hollow",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "Medium.hollowFight": {
+      "fps": 20.09954058191522,
+      "frameTimeMeanMs": 49.884848484882355,
+      "frameTimeP95Ms": 53.399999998509884,
+      "onePercentLowFps": 17.421602787343378,
+      "drawCalls": 50,
+      "triangles": 35947,
+      "qualityTier": "Medium",
+      "devicePixelRatio": 1,
+      "scene": "hollow",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "High.spawn": {
+      "fps": 4.740235115666759,
+      "frameTimeMeanMs": 199.3222222222636,
+      "frameTimeP95Ms": 281.19999999925494,
+      "onePercentLowFps": 3.5561877667235047,
+      "drawCalls": 89,
+      "triangles": 393841,
+      "qualityTier": "High",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "High.shelf": {
+      "fps": 5.415162454873646,
+      "frameTimeMeanMs": 185.139999999851,
+      "frameTimeP95Ms": 191.69999999925494,
+      "onePercentLowFps": 5.2164840897438,
+      "drawCalls": 61,
+      "triangles": 326935,
+      "qualityTier": "High",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "High.camp": {
+      "fps": 5.431338825024031,
+      "frameTimeMeanMs": 184.55,
+      "frameTimeP95Ms": 190.59999999962747,
+      "onePercentLowFps": 5.24658971669441,
+      "drawCalls": 134,
+      "triangles": 380263,
+      "qualityTier": "High",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "High.pause": {
+      "fps": 5.54016620498615,
+      "frameTimeMeanMs": 182.339999999851,
+      "frameTimeP95Ms": 199.5,
+      "onePercentLowFps": 5.012531328320802,
+      "drawCalls": 134,
+      "triangles": 380263,
+      "qualityTier": "High",
+      "devicePixelRatio": 1,
+      "scene": "zone",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "High.hollowArrival": {
+      "fps": 11.391684070624413,
+      "frameTimeMeanMs": 89.26666666670806,
+      "frameTimeP95Ms": 96.40000000037253,
+      "onePercentLowFps": 10.373443983362403,
+      "drawCalls": 77,
+      "triangles": 33153,
+      "qualityTier": "High",
+      "devicePixelRatio": 1,
+      "scene": "hollow",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "High.hollowFight": {
+      "fps": 11.792452830192996,
+      "frameTimeMeanMs": 83.94500000001862,
+      "frameTimeP95Ms": 90.39999999850988,
+      "onePercentLowFps": 10.822510822467189,
+      "drawCalls": 66,
+      "triangles": 35963,
+      "qualityTier": "High",
+      "devicePixelRatio": 1,
+      "scene": "hollow",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    }
+  },
+  "postCosts": {
+    "Medium": {
+      "spawnMs": 1.8500000000266112,
+      "campMs": 0.99285714288375
+    },
+    "High": {
+      "spawnMs": -14.248863636283204,
+      "campMs": 27.21000000008692
+    }
+  }
+}
