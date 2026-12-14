@@ -2,14 +2,15 @@ import { useGLTF } from '@react-three/drei'
 import type { ThreeElements } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import {
+  Bone,
   BufferGeometry,
-  Color,
   Float32BufferAttribute,
-  Matrix4,
   Mesh,
   MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Uint16BufferAttribute,
   type AnimationClip,
-  type Material,
   type Object3D,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -20,96 +21,105 @@ import {
   useModelAvailability,
 } from './modelAvailability'
 
-const EMPTY_GEOMETRY = new BufferGeometry()
-const mergedCharacterGeometry = new Map<ModelId, BufferGeometry>()
-const mergedCharacterMaterial = new Map<ModelId, MeshStandardMaterial>()
-const bodyColor = new Color()
-const inverseRoot = new Matrix4()
-const relativeTransform = new Matrix4()
+const characterGeometry = new WeakMap<Object3D, BufferGeometry>()
 
-function addMaterialColor(geometry: BufferGeometry, material: Material): void {
-  const position = geometry.getAttribute('position')
-  const color =
-    material instanceof MeshStandardMaterial
-      ? material.color
-      : bodyColor.set(0xffffff)
-  const values = new Float32Array(position.count * 3)
-  for (let vertex = 0; vertex < position.count; vertex += 1) {
-    const offset = vertex * 3
-    values[offset] = color.r
-    values[offset + 1] = color.g
-    values[offset + 2] = color.b
+// These parts have independent visibility, pose or hit feedback at runtime.
+const separateParts = new Set(['reachblade', 'sword', 'buckler', 'leaderSash'])
+
+type CharacterPart = Mesh<BufferGeometry, MeshStandardMaterial>
+
+function rigidPartGeometry(mesh: CharacterPart, jointIndex: number) {
+  const source = mesh.geometry
+  const positions = source.getAttribute('position')
+  const normals = source.getAttribute('normal')
+  const paint = source.getAttribute('color')
+  const base = mesh.material.color
+  const count = positions.count
+  const position = new Float32BufferAttribute(count * 3, 3)
+  const normal = new Float32BufferAttribute(count * 3, 3)
+  const color = new Float32BufferAttribute(count * 3, 3)
+  const skinIndex = new Uint16BufferAttribute(count * 4, 4)
+  const skinWeight = new Float32BufferAttribute(count * 4, 4)
+
+  // Accessor getters decode normalized GLB values. Bake transforms into float
+  // storage, since writing a world-space position back to Int16 can wrap it.
+  for (let i = 0; i < count; i += 1) {
+    position.setXYZ(i, positions.getX(i), positions.getY(i), positions.getZ(i))
+    normal.setXYZ(i, normals.getX(i), normals.getY(i), normals.getZ(i))
+    color.setXYZ(
+      i,
+      base.r * (paint?.getX(i) ?? 1),
+      base.g * (paint?.getY(i) ?? 1),
+      base.b * (paint?.getZ(i) ?? 1),
+    )
+    skinIndex.setX(i, jointIndex)
+    skinWeight.setX(i, 1)
   }
-  geometry.setAttribute('color', new Float32BufferAttribute(values, 3))
+  const result = new BufferGeometry()
+  result.setIndex(source.index)
+  result.setAttribute('position', position)
+  result.setAttribute('normal', normal)
+  result.setAttribute('color', color)
+  result.setAttribute('skinIndex', skinIndex)
+  result.setAttribute('skinWeight', skinWeight)
+  return result.applyMatrix4(mesh.matrixWorld)
 }
 
-function optimizeEnemyModel(object: Object3D, model: ModelId): void {
-  if (model !== 'roadBrigand' && model !== 'brigandArcher') return
-  const animationRoot = object.getObjectByName('pelvis')
-  if (!animationRoot) return
-
-  const preserved = new Set<Object3D>()
-  for (const name of ['sword', 'buckler', 'leaderSash']) {
-    const node = object.getObjectByName(name)
-    node?.traverse((child) => preserved.add(child))
-  }
-  const bodyMeshes: Mesh[] = []
-  animationRoot.traverse((child) => {
-    if (child instanceof Mesh && !preserved.has(child)) bodyMeshes.push(child)
-  })
-  if (bodyMeshes.length < 2) return
-
-  let geometry = mergedCharacterGeometry.get(model)
-  if (!geometry) {
-    object.updateMatrixWorld(true)
-    inverseRoot.copy(animationRoot.matrixWorld).invert()
-    const transformed: BufferGeometry[] = []
-    for (const mesh of bodyMeshes) {
-      const clone = mesh.geometry.clone()
-      relativeTransform.multiplyMatrices(inverseRoot, mesh.matrixWorld)
-      clone.applyMatrix4(relativeTransform)
-      const material = Array.isArray(mesh.material)
-        ? mesh.material[0]
-        : mesh.material
-      addMaterialColor(clone, material)
-      transformed.push(clone)
+function batchCharacter(object: Object3D, source: Object3D) {
+  const parts: CharacterPart[] = []
+  const joints = new Map<Object3D, number>()
+  function collect(node: Object3D) {
+    if (separateParts.has(node.name)) return
+    if (
+      node instanceof Mesh &&
+      node.material instanceof MeshStandardMaterial &&
+      !node.children.length &&
+      node.parent
+    ) {
+      if (!joints.has(node.parent)) joints.set(node.parent, joints.size)
+      parts.push(node)
     }
-    geometry = mergeGeometries(transformed, false) ?? undefined
-    for (const transformedGeometry of transformed) transformedGeometry.dispose()
-    if (!geometry) return
-    geometry.computeBoundingBox()
-    geometry.computeBoundingSphere()
-    mergedCharacterGeometry.set(model, geometry)
+    for (const child of node.children) collect(child)
+  }
+  collect(object)
+  if (parts.length < 2) return null
+
+  // The detached GLB clone is in model space. Clones of the same source have
+  // identical traversal order, so only the pose and tint are per actor.
+  object.updateMatrixWorld(true)
+  let geometry = characterGeometry.get(source)
+  if (!geometry) {
+    const pieces = parts.map((mesh) =>
+      rigidPartGeometry(mesh, joints.get(mesh.parent!)!),
+    )
+    geometry = mergeGeometries(pieces, false) ?? undefined
+    for (const piece of pieces) piece.dispose()
+    if (!geometry) return null
+    characterGeometry.set(source, geometry)
   }
 
-  for (const mesh of bodyMeshes) {
-    if (mesh === animationRoot) mesh.geometry = EMPTY_GEOMETRY
-    else mesh.removeFromParent()
-  }
-  const sourceMaterial = Array.isArray(bodyMeshes[0].material)
-    ? bodyMeshes[0].material[0]
-    : bodyMeshes[0].material
-  let material = mergedCharacterMaterial.get(model)
-  if (!material) {
-    material = new MeshStandardMaterial({
-      color: 0xffffff,
-      metalness:
-        sourceMaterial instanceof MeshStandardMaterial
-          ? sourceMaterial.metalness
-          : undefined,
-      roughness:
-        sourceMaterial instanceof MeshStandardMaterial
-          ? sourceMaterial.roughness
-          : undefined,
+  // An identity bone follows each original joint. The existing clip bindings
+  // continue to drive those joints, including legs, head, hands and tail.
+  const bones = Array.from(joints.keys(), (joint) => {
+    const bone = new Bone()
+    joint.add(bone)
+    return bone
+  })
+  for (const mesh of parts) mesh.removeFromParent()
+  object.updateMatrixWorld(true)
+  const body = new SkinnedMesh(
+    geometry,
+    new MeshStandardMaterial({
+      roughness: parts[0].material.roughness,
       vertexColors: true,
-    })
-    mergedCharacterMaterial.set(model, material)
-  }
-  const body = new Mesh(geometry, material)
+    }),
+  )
   body.name = 'optimized-body'
   body.castShadow = true
   body.receiveShadow = true
-  animationRoot.add(body)
+  body.bind(new Skeleton(bones), object.matrixWorld)
+  object.add(body)
+  return body
 }
 
 type LoadedModelProps = {
@@ -123,16 +133,24 @@ type LoadedModelProps = {
 
 function LoadedModel({ model, path, onReady }: LoadedModelProps) {
   const { scene, animations } = useGLTF(path, false, true)
-  const object = useMemo(() => {
+  const { object, body } = useMemo(() => {
     const clone = scene.clone(true)
     clone.traverse((child) => {
       if (!(child instanceof Mesh)) return
       child.castShadow = true
       child.receiveShadow = true
     })
-    optimizeEnemyModel(clone, model)
-    return clone
-  }, [model, scene])
+    const body = animations.length ? batchCharacter(clone, scene) : null
+    return { object: clone, body }
+  }, [animations, scene])
+
+  useEffect(
+    () => () => {
+      body?.skeleton.dispose()
+      body?.material.dispose()
+    },
+    [body],
+  )
 
   useEffect(() => {
     recordModelLoaded(model)

@@ -149,4 +149,89 @@ describe('Slice 1 model assets', () => {
       )
     }
   })
+
+  it('keeps the visual-pass character details in generated assets', async () => {
+    const expectedNodes = {
+      hero: [
+        'coatPanel.L',
+        'coatPanel.R',
+        'rolledCuff.L',
+        'rolledCuff.R',
+        'forearm.L',
+        'forearm.R',
+        'lineCoil.0',
+        'lineCoil.1',
+        'lineCoil.2',
+        'reachbladeRing',
+      ],
+      hollen: ['coatPanel.L', 'rolledCuff.L', 'riggerCoil.0'],
+      cliffHound: ['ear.-1', 'ear.1', 'tail', 'haunch.-1', 'haunch.1'],
+    } as const
+
+    for (const [modelId, expected] of Object.entries(expectedNodes)) {
+      const document = await loadModel(
+        MODEL_ASSETS[modelId as keyof typeof expectedNodes].path,
+      )
+      const names = new Set(
+        document
+          .getRoot()
+          .listNodes()
+          .map((node) => node.getName()),
+      )
+      for (const name of expected) expect(names.has(name), name).toBe(true)
+    }
+  })
+
+  it('parents enemy arms to animated upper-limb hierarchies', async () => {
+    const descendants = async (model: 'roadBrigand' | 'brigandArcher') => {
+      const document = await loadModel(MODEL_ASSETS[model].path)
+      const nodes = document.getRoot().listNodes()
+      const under = (name: string) => {
+        const rootNode = nodes.find((node) => node.getName() === name)
+        const names = new Set<string>()
+        rootNode?.traverse((node) => names.add(node.getName()))
+        return names
+      }
+      return { left: under('upperArm.L'), right: under('upperArm.R') }
+    }
+
+    const brigand = await descendants('roadBrigand')
+    expect(brigand.right.has('sword')).toBe(true)
+    expect(brigand.left.has('buckler')).toBe(true)
+    const archer = await descendants('brigandArcher')
+    expect(archer.left.has('shortBow')).toBe(true)
+  })
+
+  it('adds structural detail before static material merging', async () => {
+    const minimumTriangles = {
+      waystationShelter: 500,
+      cart: 300,
+      tent: 200,
+      lookout: 500,
+      ruinFramePost: 100,
+      ruinLintel: 64,
+      porticoPillar: 180,
+    } as const
+
+    for (const [modelId, minimum] of Object.entries(minimumTriangles)) {
+      const document = await loadModel(
+        MODEL_ASSETS[modelId as keyof typeof minimumTriangles].path,
+      )
+      const triangles = document
+        .getRoot()
+        .listMeshes()
+        .flatMap((mesh) => mesh.listPrimitives())
+        .reduce((total, primitive) => {
+          const indices = primitive.getIndices()
+          const positions = primitive.getAttribute('POSITION')
+          return (
+            total +
+            (indices
+              ? indices.getCount() / 3
+              : (positions?.getCount() ?? 0) / 3)
+          )
+        }, 0)
+      expect(triangles, modelId).toBeGreaterThanOrEqual(minimum)
+    }
+  })
 })
