@@ -10,6 +10,7 @@ import { useEffect, useMemo } from 'react'
 import { TextureLoader } from 'three'
 import { FEEL } from '../../data/feel'
 import type { QualityLevel } from '../../data/zone'
+import { CoastalGradeEffect } from './CoastalGradeEffect'
 import { ExternalSmaaEffect } from './ExternalSmaaEffect'
 import { postQualityForTier } from './postQuality'
 
@@ -27,11 +28,17 @@ function EnabledPostEffects({
     () => new ExternalSmaaEffect(searchTexture, areaTexture),
     [areaTexture, searchTexture],
   )
-  useEffect(() => () => smaa.dispose(), [smaa])
+  const coastalGrade = useMemo(() => new CoastalGradeEffect(), [])
+  useEffect(
+    () => () => {
+      coastalGrade.dispose()
+      smaa.dispose()
+    },
+    [coastalGrade, smaa],
+  )
 
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      <primitive object={smaa} dispose={null} />
       {profile.effects.includes('Vignette') ? (
         <Vignette
           offset={FEEL.post.vignette.offset}
@@ -45,6 +52,7 @@ function EnabledPostEffects({
             contrast={FEEL.post.colorGrade.contrast}
           />
           <HueSaturation saturation={FEEL.post.colorGrade.saturation} />
+          <primitive object={coastalGrade} dispose={null} />
         </>
       ) : null}
       {profile.bloom ? (
@@ -54,6 +62,7 @@ function EnabledPostEffects({
           mipmapBlur={profile.bloom.mipmapBlur}
         />
       ) : null}
+      <primitive object={smaa} dispose={null} />
     </EffectComposer>
   )
 }

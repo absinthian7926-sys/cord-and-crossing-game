@@ -6,9 +6,10 @@ import {
   type RapierCollider,
 } from '@react-three/rapier'
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
-import type { Group } from 'three'
+import type { Group, MeshStandardMaterial } from 'three'
 import { REACHBLADE } from '../../data/weapons'
 import { ZONE } from '../../data/zone'
+import { HollowSurroundings } from '../hollow/HollowStone'
 import {
   HOLLOW_GATE_HALF_EXTENTS,
   HOLLOW_SIDE_BARRIER_CENTER_OFFSET,
@@ -250,7 +251,11 @@ function SnagGate() {
   )
 }
 
-function SnagBarrierWalls() {
+function SnagBarrierWalls({
+  material,
+}: {
+  readonly material: MeshStandardMaterial
+}) {
   const [x, z] = ZONE.hollow.snagPost
   const halfHeight = presentation.gate.height / 2
   const halfThickness = presentation.gate.thickness / 2
@@ -264,18 +269,18 @@ function SnagBarrierWalls() {
               args={[HOLLOW_SIDE_BARRIER_HALF_WIDTH, halfHeight, halfThickness]}
               position={[centerX, halfHeight, z]}
             />
-            {/* PLACEHOLDER: stone shoulders make the snag gate the only path. */}
-            <mesh castShadow receiveShadow position={[centerX, halfHeight, z]}>
+            <mesh
+              material={material}
+              castShadow
+              receiveShadow
+              position={[centerX, halfHeight, z]}
+            >
               <boxGeometry
                 args={[
                   HOLLOW_SIDE_BARRIER_HALF_WIDTH * 2,
                   halfHeight * 2,
                   halfThickness * 2,
                 ]}
-              />
-              <meshStandardMaterial
-                color={ZONE.palette.stone}
-                roughness={presentation.roughness}
               />
             </mesh>
           </group>
@@ -348,39 +353,36 @@ function HollowBounds() {
   )
 }
 
-function ShelterWalls() {
+function ShelterWalls({
+  material,
+}: {
+  readonly material: MeshStandardMaterial
+}) {
   const half = ZONE.hollow.size / 2
   const wall = presentation.shelterWalls
   const halfHeight = wall.height / 2
   return (
     <group name="sheltered-stone-hollow">
-      {/* PLACEHOLDER: low stone walls establish the sheltered Hollow form. */}
       {[-1, 1].map((side) => (
         <mesh
           key={`x-${side}`}
+          material={material}
           castShadow
           receiveShadow
           position={[side * half, halfHeight, 0]}
         >
           <boxGeometry args={[wall.thickness, wall.height, ZONE.hollow.size]} />
-          <meshStandardMaterial
-            color={ZONE.palette.stone}
-            roughness={presentation.roughness}
-          />
         </mesh>
       ))}
       {[-1, 1].map((side) => (
         <mesh
           key={`z-${side}`}
+          material={material}
           castShadow
           receiveShadow
           position={[0, halfHeight, side * half]}
         >
           <boxGeometry args={[ZONE.hollow.size, wall.height, wall.thickness]} />
-          <meshStandardMaterial
-            color={ZONE.palette.stone}
-            roughness={presentation.roughness}
-          />
         </mesh>
       ))}
     </group>
@@ -391,47 +393,36 @@ export function Hollow({ children, onReturnCrossing }: HollowProps) {
   const [porticoX, porticoZ] = ZONE.hollow.porticoCenter
   const normal = ZONE.hollow.porticoNormal
   return (
-    <>
-      <color attach="background" args={[ZONE.fog.color]} />
-      <fog
-        attach="fog"
-        args={[ZONE.fog.color, presentation.fogStart, presentation.fogEnd]}
-      />
-      <ambientLight intensity={presentation.ambientIntensity} />
-      <directionalLight
-        castShadow
-        color={ZONE.lighting.sunColor}
-        intensity={presentation.sunIntensity}
-        position={presentation.sunPosition}
-      />
-      <HollowBounds />
-      <ShelterWalls />
-      <mesh
-        receiveShadow
-        position={[0, ZONE.hollow.groundHeight, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
-        <planeGeometry args={[ZONE.hollow.size, ZONE.hollow.size]} />
-        <meshStandardMaterial
-          color={ZONE.hollow.groundColor}
-          roughness={presentation.roughness}
-        />
-      </mesh>
-      <Portico
-        kind="hollow"
-        center={[porticoX, ZONE.hollow.groundHeight, porticoZ]}
-        normal={[normal[0], normal[1], normal[2]]}
-        active
-        onValidCrossing={onReturnCrossing}
-      />
-      <PracticeRail />
-      <TargetPost />
-      <SnagPost />
-      <SnagBarrierWalls />
-      <SnagGate />
-      <EncounterMarkers />
-      {children}
-    </>
+    <HollowSurroundings>
+      {({ floor, wall }) => (
+        <>
+          <HollowBounds />
+          <ShelterWalls material={wall} />
+          <mesh
+            material={floor}
+            receiveShadow
+            position={[0, ZONE.hollow.groundHeight, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <planeGeometry args={[ZONE.hollow.size, ZONE.hollow.size]} />
+          </mesh>
+          <Portico
+            kind="hollow"
+            center={[porticoX, ZONE.hollow.groundHeight, porticoZ]}
+            normal={[normal[0], normal[1], normal[2]]}
+            active
+            onValidCrossing={onReturnCrossing}
+          />
+          <PracticeRail />
+          <TargetPost />
+          <SnagPost />
+          <SnagBarrierWalls material={wall} />
+          <SnagGate />
+          <EncounterMarkers />
+          {children}
+        </>
+      )}
+    </HollowSurroundings>
   )
 }
 

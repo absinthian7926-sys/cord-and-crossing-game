@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { DirectionalLight, Object3D } from 'three'
+import { VISUALS } from '../../data/visuals'
 import { ZONE } from '../../data/zone'
 import { playerStore } from '../player/playerStore'
 import {
@@ -51,12 +52,19 @@ export function Lighting() {
   return (
     <>
       <color attach="background" args={[ZONE.fog.color]} />
-      <fog attach="fog" args={[ZONE.fog.color, ZONE.fog.start, ZONE.fog.end]} />
-      <hemisphereLight
+      <fog
+        attach="fog"
         args={[
           ZONE.fog.color,
-          ZONE.palette.terrain,
-          ZONE.lighting.hemisphereIntensity,
+          VISUALS.lighting.fogNear,
+          VISUALS.lighting.fogFar,
+        ]}
+      />
+      <hemisphereLight
+        args={[
+          VISUALS.lighting.skylightColor,
+          VISUALS.lighting.bounceColor,
+          VISUALS.lighting.fillIntensity,
         ]}
       />
       <primitive object={target} />
@@ -72,6 +80,7 @@ export function Lighting() {
         shadow-camera-bottom={-shadowExtent}
         shadow-camera-far={sunDistance * 2}
         shadow-bias={ZONE.lighting.shadowBias}
+        shadow-radius={VISUALS.lighting.shadowRadius}
       />
     </>
   )

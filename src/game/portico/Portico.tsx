@@ -21,6 +21,7 @@ import { FEEL } from '../../data/feel'
 import { PLAYER } from '../../data/player'
 import { ZONE } from '../../data/zone'
 import { ModelSlot } from '../models/ModelSlot'
+import { emitPorticoEdgeParticle } from '../feel/presentationRuntime'
 import {
   registerCameraExcludedCollider,
   unregisterCameraExcludedCollider,
@@ -66,18 +67,40 @@ const fragmentShader = `
   uniform float uBodyBase;
   uniform float uBodyAmplitude;
   uniform float uEdgeWeight;
+  uniform float uEdgeBrightness;
+  uniform float uFilamentBrightness;
+  uniform float uPillarInset;
   varying vec2 vUv;
 
   void main() {
-    float edgeDistance = min(vUv.x, 1.0 - vUv.x);
+    // The logical screen spans pillar centers. Light the visible inner
+    // faces, not the portion of the plane hidden inside the stone.
+    float edgeDistance = min(vUv.x, 1.0 - vUv.x) - uPillarInset;
     float edge = 1.0 - smoothstep(0.0, uSoftEdge, edgeDistance);
     float ripple = 0.5 + 0.5 * sin(
       (vUv.y - uTime * uRippleSpeed) * uVerticalFrequency +
       vUv.x * uHorizontalPhase
     );
-    float body = uBodyBase + ripple * uBodyAmplitude;
-    float alpha = uOpacity * min(1.0, edge * uEdgeWeight + body);
-    gl_FragColor = vec4(uEdgeColor, alpha);
+    float crossRipple = 0.5 + 0.5 * sin(
+      (vUv.y + uTime * uRippleSpeed * 0.55) * uVerticalFrequency * 0.63 -
+      vUv.x * uHorizontalPhase * 1.7
+    );
+    float filament = pow(max(0.0, sin(
+      vUv.y * uVerticalFrequency * 0.23 +
+      vUv.x * 19.0 + crossRipple * 1.3 -
+      uTime * uRippleSpeed * 4.0
+    )), 9.0);
+    float body = uBodyBase +
+      (ripple * 0.68 + crossRipple * 0.32) * uBodyAmplitude;
+    float alpha = uOpacity * min(
+      1.0,
+      edge * uEdgeWeight + body + filament * 0.075
+    );
+    float brightness =
+      1.0 + edge * uEdgeBrightness + filament * uFilamentBrightness;
+    float glow = exp(-abs(edgeDistance - 0.012) * 125.0);
+    vec3 tint = mix(vec3(0.40, 0.88, 1.0), uEdgeColor, edge + glow * 0.2);
+    gl_FragColor = vec4(tint * (brightness + glow * 5.0), alpha);
   }
 `
 
@@ -120,6 +143,8 @@ export function Portico({
     withinOpening: false,
   })
   const fade = useRef(active ? 1 : 0)
+  const edgeParticleAccumulator = useRef(0)
+  const edgeParticleSequence = useRef(0)
   const keyNearby = useRef(false)
   const viewProjection = useMemo(
     () => (import.meta.env.DEV ? new Matrix4() : null),
@@ -169,8 +194,15 @@ export function Portico({
       uBodyBase: { value: ZONE.portico.shimmer.bodyBase },
       uBodyAmplitude: { value: ZONE.portico.shimmer.bodyAmplitude },
       uEdgeWeight: { value: ZONE.portico.shimmer.edgeWeight },
+      uPillarInset: { value: pillarHalfWidth / ZONE.portico.screenWidth },
+      uEdgeBrightness: {
+        value: FEEL.presentation.portico.edgeBrightness,
+      },
+      uFilamentBrightness: {
+        value: FEEL.presentation.portico.filamentBrightness,
+      },
     }),
-    [],
+    [pillarHalfWidth],
   )
 
   useEffect(() => {
@@ -231,6 +263,7 @@ export function Portico({
 
   useFrame(({ camera }, rawDelta) => {
     const delta = getPausableDelta(rawDelta)
+    const settings = getSettingsRuntimeSnapshot()
     const shader = material.current
     if (shader) {
       shader.uniforms.uRippleSpeed.value =
@@ -238,9 +271,7 @@ export function Portico({
           ZONE.portico.shimmer.rippleSpeed,
           ZONE.portico.screenHeight,
         ) *
-        (getSettingsRuntimeSnapshot().reduceMotion
-          ? FEEL.reduceMotion.shimmerSpeedMultiplier
-          : 1)
+        (settings.reduceMotion ? FEEL.reduceMotion.shimmerSpeedMultiplier : 1)
       shader.uniforms.uTime.value += delta
       const target = active ? 1 : 0
       const step = delta / ZONE.portico.shimmer.fadeSeconds
@@ -251,6 +282,28 @@ export function Portico({
       shader.uniforms.uOpacity.value =
         fade.current * ZONE.portico.shimmer.opacity
     }
+
+    if (active && fade.current > 0) {
+      const interval =
+        FEEL.presentation.portico.edgeParticleIntervalSeconds[
+          settings.quality
+        ] * (settings.reduceMotion ? 2 : 1)
+      edgeParticleAccumulator.current += delta
+      while (edgeParticleAccumulator.current >= interval) {
+        edgeParticleAccumulator.current -= interval
+        edgeParticleSequence.current += 1
+        const sequence = edgeParticleSequence.current
+        const verticalPhase = (sequence * 0.61803398875) % 1
+        const side = sequence % 2 === 0 ? -1 : 1
+        const lateralOffset =
+          side * (ZONE.portico.screenWidth * 0.5 - pillarHalfWidth - 0.065)
+        emitPorticoEdgeParticle(
+          center[0] + lateralX * lateralOffset + normalX * 0.02,
+          center[1] + 0.08 + verticalPhase * (ZONE.portico.screenHeight - 0.16),
+          center[2] + lateralZ * lateralOffset + normalZ * 0.02,
+        )
+      }
+    } else edgeParticleAccumulator.current = 0
 
     if (
       import.meta.env.DEV &&
@@ -362,7 +415,6 @@ export function Portico({
         <planeGeometry
           args={[ZONE.portico.screenWidth, ZONE.portico.screenHeight]}
         />
-        {/* PLACEHOLDER: cheap ripple screen pending the M7 visual pass. */}
         <shaderMaterial
           ref={material}
           uniforms={uniforms}
@@ -372,6 +424,7 @@ export function Portico({
           depthWrite={false}
           side={DoubleSide}
           blending={AdditiveBlending}
+          toneMapped={false}
         />
       </mesh>
 

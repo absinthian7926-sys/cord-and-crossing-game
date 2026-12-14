@@ -60,6 +60,7 @@ import {
   recordEnemyHitFlash,
   triggerPlayerHitFeedback,
 } from '../feel/feelRuntime'
+import { visualAnimationDelta } from '../feel/presentationRuntime'
 import { isUnarmed } from '../weapons/cordState'
 import { weaponRuntime } from '../weapons/weaponRuntime'
 import {
@@ -318,7 +319,7 @@ export function Enemy({ enemy }: EnemyProps) {
       stepAnimationController(
         animation.current,
         'death',
-        delta,
+        visualAnimationDelta(delta),
         1,
         FEEL.animation.crossfadeSeconds,
       )
@@ -682,7 +683,7 @@ export function Enemy({ enemy }: EnemyProps) {
     stepAnimationController(
       animation.current,
       animationClip,
-      delta,
+      visualAnimationDelta(delta),
       1,
       FEEL.animation.crossfadeSeconds,
     )

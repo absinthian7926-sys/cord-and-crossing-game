@@ -19,7 +19,11 @@ import {
   type WebGLRenderer,
 } from 'three'
 
+// The composer disables the renderer's ACES transform while rendering to
+// floating-point targets. Fold it into the final SMAA resolve before sRGB
+// conversion, matching the direct (Low) path without another full-screen pass.
 const blendFragment = `
+#include <tonemapping_pars_fragment>
 uniform sampler2D weightMap;
 varying vec2 vOffset0;
 varying vec2 vOffset1;
@@ -51,7 +55,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     color = blendingWeight.x * texture2D(inputBuffer, blendingCoord.xy);
     color += blendingWeight.y * texture2D(inputBuffer, blendingCoord.zw);
   }
-  outputColor = color;
+  outputColor = vec4(ACESFilmicToneMapping(max(color.rgb, vec3(0.0))), color.a);
 }`
 
 const blendVertex = `

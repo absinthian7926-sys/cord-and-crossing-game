@@ -4,6 +4,7 @@ import { PlayerController } from '../player/PlayerController'
 import { CordWeapon } from '../weapons/CordWeapon'
 import { EffectController } from '../effects/EffectController'
 import { HollowEncounter } from '../hollow/HollowEncounter'
+import { PresentationEffects } from '../feel/PresentationEffects'
 import { handlePorticoCrossing } from '../portico/porticoGameplay'
 import {
   getSceneRuntimeSnapshot,
@@ -42,6 +43,7 @@ export function SceneManager() {
   return (
     <>
       <EffectController />
+      <PresentationEffects />
       {scene === 'zone' ? (
         <SceneReady>
           <Zone />

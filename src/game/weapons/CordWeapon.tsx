@@ -3,10 +3,14 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
+  DynamicDrawUsage,
+  ExtrudeGeometry,
   Line,
   LineBasicMaterial,
   Group,
   Mesh,
+  Shape,
   Vector3,
 } from 'three'
 import { EFFECTS } from '../../data/effects'
@@ -58,6 +62,13 @@ import {
   makeCarriedLinePlain,
 } from '../effects/effectRuntime'
 import { addFeelTrauma } from '../feel/feelRuntime'
+import {
+  emitCordTrail,
+  emitHitSparks,
+  heldPose,
+  resetCordTrail,
+  triggerRenderPoseHitStop,
+} from '../feel/presentationRuntime'
 import {
   getHollowRuntimeSnapshot,
   hitMarkedSnagPost,
@@ -114,6 +125,10 @@ const castDirection = new Vector3(0, 0, -1)
 const toHand = new Vector3()
 const outgoingHit = createOutgoingHitResult()
 const hitCue = createHitCueDecision()
+const ropeDark = new Color('#684f32')
+const ropeLight = new Color('#b8945f')
+const ropeStrengthDark = new Color('#b86c32')
+const ropeStrengthLight = new Color('#f0bf72')
 const HERO_STRIKE_DURATIONS = [
   MODEL_ASSETS.hero.clips[3].durationSeconds,
   MODEL_ASSETS.hero.clips[4].durationSeconds,
@@ -124,6 +139,57 @@ const arcTargets = TRAINING_DUMMIES.map((dummy) => ({
   x: dummy.position[0],
   z: dummy.position[2],
 }))
+
+function createReachbladeGeometry(): ExtrudeGeometry {
+  const outline = new Shape()
+  outline.moveTo(0, -0.31)
+  outline.lineTo(0.145, -0.16)
+  outline.lineTo(0.195, 0.07)
+  outline.lineTo(0.12, 0.29)
+  outline.lineTo(0, 0.47)
+  outline.lineTo(-0.09, 0.22)
+  outline.lineTo(-0.075, -0.23)
+  outline.closePath()
+  const geometry = new ExtrudeGeometry(outline, {
+    depth: 0.045,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelThickness: 0.012,
+    bevelSize: 0.013,
+    curveSegments: 1,
+    steps: 1,
+  })
+  geometry.translate(0, 0, -0.0225)
+  geometry.scale(0.75, 1, 1)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function writeBraidedCordColors(
+  output: Float32Array,
+  energized: boolean,
+): void {
+  const dark = energized ? ropeStrengthDark : ropeDark
+  const light = energized ? ropeStrengthLight : ropeLight
+  for (let index = 0; index < REACHBLADE.rope.pointCount; index += 1) {
+    const color = index % 2 === 0 ? dark : light
+    const offset = index * 3
+    output[offset] = color.r
+    output[offset + 1] = color.g
+    output[offset + 2] = color.b
+  }
+}
+
+function presentWeaponHit(
+  x: number,
+  y: number,
+  z: number,
+  blocked: boolean,
+  heavy: boolean,
+): void {
+  emitHitSparks(x, y, z, blocked, heavy)
+  triggerRenderPoseHitStop(heavy)
+}
 
 function bladeOverlapsEnemy(enemy: EnemyRecord): boolean {
   const stats = ENEMY_TYPES[enemy.type]
@@ -165,10 +231,17 @@ export function CordWeapon() {
   const animationComboIndex = useRef<1 | 2 | 3>(1)
   const droppedVelocity = useRef(0)
   const debugHoldOut = useRef(false)
+  const ropeEnergized = useRef(false)
   const rope = useRef(
     createVerletRope({ x: 0, y: 1.35, z: 0 }, { x: 0, y: 1.35, z: 0 }),
   )
   const aimPositions = useRef(new Float32Array(6))
+  const bladeGeometry = useMemo(createReachbladeGeometry, [])
+  const ropeColors = useMemo(() => {
+    const colors = new Float32Array(REACHBLADE.rope.pointCount * 3)
+    writeBraidedCordColors(colors, false)
+    return colors
+  }, [])
 
   const ropeGeometry = useMemo(() => {
     const geometry = new BufferGeometry()
@@ -176,8 +249,12 @@ export function CordWeapon() {
       'position',
       new BufferAttribute(rope.current.positions, 3),
     )
+    geometry.setAttribute(
+      'color',
+      new BufferAttribute(ropeColors, 3).setUsage(DynamicDrawUsage),
+    )
     return geometry
-  }, [])
+  }, [ropeColors])
   const aimGeometry = useMemo(() => {
     const geometry = new BufferGeometry()
     geometry.setAttribute(
@@ -190,7 +267,7 @@ export function CordWeapon() {
     () =>
       new Line(
         ropeGeometry,
-        new LineBasicMaterial({ color: 0x8a7048, linewidth: 2 }),
+        new LineBasicMaterial({ vertexColors: true, linewidth: 2 }),
       ),
     [ropeGeometry],
   )
@@ -230,8 +307,18 @@ export function CordWeapon() {
       blocked: boolean,
       guardBroken: boolean,
       strikeThree: boolean,
+      impactX: number,
+      impactY: number,
+      impactZ: number,
     ) => {
       if (damage <= 0 && !blocked) return
+      presentWeaponHit(
+        impactX,
+        impactY,
+        impactZ,
+        blocked,
+        strikeThree || guardBroken,
+      )
       const decision = resolveHitCue(
         guardBroken
           ? 'guardBreak'
@@ -326,6 +413,16 @@ export function CordWeapon() {
           )
           if (comboIndex === 2)
             addFeelTrauma(FEEL.shake.trauma.closeStrikeThree)
+          presentWeaponHit(
+            dummy.position[0],
+            getWorldConfiguration().sampleHeight(
+              dummy.position[0],
+              dummy.position[2],
+            ) + dummy.position[1],
+            dummy.position[2],
+            false,
+            comboIndex === 2,
+          )
           return
         }
       }
@@ -354,6 +451,9 @@ export function CordWeapon() {
           result.blocked,
           result.guardBroken,
           comboIndex === 2,
+          enemy.x,
+          enemy.y,
+          enemy.z,
         )
         return
       }
@@ -428,7 +528,9 @@ export function CordWeapon() {
       registerHoldCordOutForPerf(null)
       registerWeaponReset(null)
       resetHeroWeaponAnimationState()
+      resetCordTrail()
       if (import.meta.env.DEV) registerDebugDropBlade(null)
+      bladeGeometry.dispose()
       ropeGeometry.dispose()
       aimGeometry.dispose()
       ;(ropeObject.material as LineBasicMaterial).dispose()
@@ -437,6 +539,7 @@ export function CordWeapon() {
   }, [
     aimGeometry,
     aimObject,
+    bladeGeometry,
     camera,
     cutCordAtHoundPoint,
     ropeGeometry,
@@ -631,6 +734,13 @@ export function CordWeapon() {
               )
               for (const target of selected) {
                 damageDummy(target.id, arcDamage, arcStagger, now)
+                presentWeaponHit(
+                  target.x,
+                  worldConfiguration.sampleHeight(target.x, target.z) + 0.9,
+                  target.z,
+                  false,
+                  false,
+                )
                 hitCount += 1
               }
             }
@@ -662,6 +772,9 @@ export function CordWeapon() {
                   result.blocked,
                   result.guardBroken,
                   false,
+                  enemy.x,
+                  enemy.y,
+                  enemy.z,
                 )
                 hitCount += 1
               }
@@ -699,6 +812,7 @@ export function CordWeapon() {
           const dz = blade.z - dummy.position[2]
           if (dx * dx + dz * dz <= REACHBLADE.bladeHitRadius ** 2) {
             damageDummy(dummy.id, castDamage, castStagger, now)
+            presentWeaponHit(blade.x, blade.y, blade.z, false, false)
             updateCord(step(cord.current, { type: 'hit' }))
             hitTarget = true
             break
@@ -746,6 +860,9 @@ export function CordWeapon() {
               result.blocked,
               result.guardBroken,
               false,
+              blade.x,
+              blade.y,
+              blade.z,
             )
             updateCord(step(cord.current, { type: 'hit' }))
             hitTarget = true
@@ -839,19 +956,43 @@ export function CordWeapon() {
         cord.current.mode,
         worldConfiguration.sampleHeight,
       )
+    const energizedCord = lineCarriesEffect()
+    if (
+      weaponPresent &&
+      (cord.current.mode === 'Out' || cord.current.mode === 'Returning')
+    )
+      emitCordTrail(blade.x, blade.y, blade.z, delta, energizedCord)
+    else resetCordTrail()
     if (cord.current.mode === 'Out')
       recordCameraDistanceWhileOut(player.cameraDistance)
     const ropeAttribute = ropeGeometry.getAttribute(
       'position',
     ) as BufferAttribute
     ropeAttribute.needsUpdate = true
+    if (ropeEnergized.current !== energizedCord) {
+      ropeEnergized.current = energizedCord
+      writeBraidedCordColors(ropeColors, energizedCord)
+      ropeGeometry.getAttribute('color').needsUpdate = true
+    }
     ropeGeometry.setDrawRange(0, rope.current.activePoints)
     ropeObject.visible =
       weaponPresent &&
       (cord.current.mode !== 'InHand' || effectRuntime.pass.mode === 'Passing')
     if (bladeMesh.current) {
-      bladeMesh.current.position.copy(blade)
-      bladeMesh.current.visible = weaponPresent
+      const mesh = bladeMesh.current
+      mesh.visible = weaponPresent
+      // Follow the model's animated grip visually, leaving the simulation's
+      // hand, aim and cord coordinates untouched.
+      if (heldPose && cord.current.mode === 'InHand') {
+        heldPose.getWorldPosition(mesh.position)
+        heldPose.getWorldQuaternion(mesh.quaternion)
+        mesh.rotateZ(-2.68)
+        mesh.rotateY(0.38)
+        mesh.translateY(0.32)
+      } else {
+        mesh.position.copy(blade)
+        mesh.rotation.set(Math.PI / 2, 0, 0)
+      }
     }
     weaponRuntime.tasselVisible = getQuestRuntimeSnapshot().tasselEarned
     if (tasselMesh.current)
@@ -907,18 +1048,22 @@ export function CordWeapon() {
   return (
     <>
       <mesh ref={bladeMesh} castShadow rotation={[Math.PI / 2, 0, 0]}>
-        <coneGeometry args={[0.18, 0.7, 4]} />
+        <primitive object={bladeGeometry} attach="geometry" />
         <meshStandardMaterial
-          color="#687178"
-          metalness={0.55}
-          roughness={0.5}
+          color="#9caeba"
+          metalness={0.36}
+          roughness={0.42}
         />
-        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.38, 0]}>
-          <torusGeometry args={[0.11, 0.025, 6, 14]} />
+        <mesh position={[0, -0.37, 0]}>
+          <cylinderGeometry args={[0.052, 0.062, 0.18, 8]} />
+          <meshStandardMaterial color="#725a3a" roughness={0.92} />
+        </mesh>
+        <mesh position={[-0.146, -0.409, -0.031]}>
+          <torusGeometry args={[0.11, 0.022, 8, 24]} />
           <meshStandardMaterial
-            color="#3e4548"
-            metalness={0.7}
-            roughness={0.4}
+            color="#859198"
+            metalness={0.32}
+            roughness={0.34}
           />
         </mesh>
         <group ref={tasselMesh} position={TASSEL_REWARD.offset} visible={false}>

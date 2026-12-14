@@ -10,6 +10,7 @@ import {
 } from '../portico/porticoRuntime'
 import { QuestWorld } from '../quest/QuestWorld'
 import { CordWeapon } from '../weapons/CordWeapon'
+import { Atmosphere } from '../world/Atmosphere'
 import { Lighting } from '../world/Lighting'
 import { Locations } from '../world/Locations'
 import { Scenery } from '../world/Scenery'
@@ -28,6 +29,7 @@ export function Zone() {
   return (
     <>
       <Lighting />
+      <Atmosphere />
       <Terrain />
       <Sea />
       <Scenery />

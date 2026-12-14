@@ -4,23 +4,32 @@ import {
   RigidBody,
 } from '@react-three/rapier'
 import { useEffect, useMemo } from 'react'
-import {
-  BufferAttribute,
-  BufferGeometry,
-  LOD,
-  Mesh,
-  MeshStandardMaterial,
-} from 'three'
+import { BufferAttribute, BufferGeometry, Color, LOD, Mesh } from 'three'
+import { VISUALS } from '../../data/visuals'
 import { ZONE } from '../../data/zone'
+import { groundMaterial } from './coastalSurface'
 import {
   fillColumnMajorHeightGrid,
   fillHeightGrid,
   heightGridIndex,
+  TERRAIN_CELL_SIZE,
   TERRAIN_DEPTH,
   TERRAIN_WIDTH,
   worldXForGridIndex,
   worldZForGridIndex,
 } from './terrain'
+
+const grassColor = new Color(VISUALS.terrain.grassColor)
+const dirtColor = new Color(VISUALS.terrain.dirtColor)
+const rockColor = new Color(VISUALS.terrain.rockColor)
+
+function smoothStep(minimum: number, maximum: number, value: number): number {
+  const normalized = Math.max(
+    0,
+    Math.min(1, (value - minimum) / (maximum - minimum)),
+  )
+  return normalized * normalized * (3 - 2 * normalized)
+}
 
 function createChunkGeometry(
   grid: Float32Array,
@@ -36,6 +45,7 @@ function createChunkGeometry(
   const verticesPerSide = cellsPerSide + 1
   const positions = new Float32Array(verticesPerSide * verticesPerSide * 3)
   const uvs = new Float32Array(verticesPerSide * verticesPerSide * 2)
+  const colors = new Float32Array(verticesPerSide * verticesPerSide * 3)
   const indices = new Uint32Array(cellsPerSide * cellsPerSide * 6)
 
   for (let z = 0; z < verticesPerSide; z += 1) {
@@ -48,6 +58,51 @@ function createChunkGeometry(
       positions[positionOffset + 1] =
         grid[heightGridIndex(gridX, gridZ, resolution)]
       positions[positionOffset + 2] = worldZForGridIndex(gridZ) - centerZ
+      const previousX = Math.max(0, gridX - step)
+      const nextX = Math.min(resolution - 1, gridX + step)
+      const previousZ = Math.max(0, gridZ - step)
+      const nextZ = Math.min(resolution - 1, gridZ + step)
+      const slopeX =
+        (grid[heightGridIndex(nextX, gridZ, resolution)] -
+          grid[heightGridIndex(previousX, gridZ, resolution)]) /
+        Math.max(TERRAIN_CELL_SIZE, (nextX - previousX) * TERRAIN_CELL_SIZE)
+      const slopeZ =
+        (grid[heightGridIndex(gridX, nextZ, resolution)] -
+          grid[heightGridIndex(gridX, previousZ, resolution)]) /
+        Math.max(TERRAIN_CELL_SIZE, (nextZ - previousZ) * TERRAIN_CELL_SIZE)
+      const slope = Math.hypot(slopeX, slopeZ)
+      const height = positions[positionOffset + 1]
+      const highRock = smoothStep(
+        VISUALS.terrain.highRockStart,
+        VISUALS.terrain.highRockEnd,
+        height,
+      )
+      const steepRock = smoothStep(
+        VISUALS.terrain.rockSlopeStart,
+        VISUALS.terrain.rockSlopeEnd,
+        slope,
+      )
+      const rockWeight = Math.min(1, steepRock * 0.82 + highRock * 0.42)
+      const dirtSlope = smoothStep(
+        VISUALS.terrain.dirtSlopeStart,
+        VISUALS.terrain.dirtSlopeEnd,
+        slope,
+      )
+      const dirtWeight =
+        (1 - rockWeight) * (0.16 + dirtSlope * 0.5 + highRock * 0.16)
+      const grassWeight = Math.max(0, 1 - rockWeight - dirtWeight)
+      colors[positionOffset] =
+        grassColor.r * grassWeight +
+        dirtColor.r * dirtWeight +
+        rockColor.r * rockWeight
+      colors[positionOffset + 1] =
+        grassColor.g * grassWeight +
+        dirtColor.g * dirtWeight +
+        rockColor.g * rockWeight
+      colors[positionOffset + 2] =
+        grassColor.b * grassWeight +
+        dirtColor.b * dirtWeight +
+        rockColor.b * rockWeight
       const uvOffset = vertex * 2
       uvs[uvOffset] = gridX / (resolution - 1)
       uvs[uvOffset + 1] = gridZ / (resolution - 1)
@@ -74,6 +129,7 @@ function createChunkGeometry(
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
+  geometry.setAttribute('color', new BufferAttribute(colors, 3))
   geometry.setIndex(new BufferAttribute(indices, 1))
   geometry.computeVertexNormals()
   geometry.computeBoundingBox()
@@ -90,10 +146,7 @@ export function Terrain() {
       new Float32Array(grid.length),
       resolution,
     )
-    const material = new MeshStandardMaterial({
-      color: ZONE.palette.terrain,
-      roughness: 1,
-    })
+    const material = groundMaterial('terrain')
     const chunksPerSide = (resolution - 1) / ZONE.heightmap.chunkCells
     const lods: LOD[] = []
 

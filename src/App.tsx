@@ -8,7 +8,12 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { PerspectiveCamera } from 'three'
+import {
+  ACESFilmicToneMapping,
+  SRGBColorSpace,
+  type PerspectiveCamera,
+} from 'three'
+import { FEEL } from './data/feel'
 import type { VolumeBus } from './data/settings'
 import {
   ENEMY_ARROW,
@@ -934,9 +939,13 @@ export default function App() {
     <main className="game-shell">
       <Canvas
         shadows
+        onCreated={({ gl }) => {
+          gl.toneMapping = ACESFilmicToneMapping
+          gl.outputColorSpace = SRGBColorSpace
+        }}
         camera={{
           position: [PLAYER.camera.shoulderOffset, 2.8, PLAYER.camera.distance],
-          fov: 52,
+          fov: FEEL.presentation.camera.baseFovDegrees,
           near: 0.1,
           far: quality.drawDistance,
         }}

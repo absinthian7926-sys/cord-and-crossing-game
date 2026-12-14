@@ -1,11 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useEffect, useRef } from 'react'
-import { MathUtils, Quaternion, Vector3 } from 'three'
+import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three'
+import { FEEL } from '../../data/feel'
 import { PLAYER } from '../../data/player'
 import { ZONE } from '../../data/zone'
 import { cameraHeadingFromYaw } from '../../ui/compass'
 import { stepFeelShake } from '../feel/feelRuntime'
+import { isRunFovActive } from '../feel/presentationRuntime'
 import { getPausableDelta, isGameplayTimePaused } from '../pause/pauseRuntime'
 import { getSettingsRuntimeSnapshot } from '../settings/settingsRuntime'
 import {
@@ -49,6 +51,8 @@ export function CameraRig() {
   })
   const ray = useRef(new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }))
   const currentDistance = useRef<number>(PLAYER.camera.distance)
+  const visualTarget = useRef(new Vector3())
+  const visualTargetInitialized = useRef(false)
 
   useEffect(() => {
     const canvas = gl.domElement
@@ -107,15 +111,43 @@ export function CameraRig() {
     const { yaw, pitch, distance } = orbit.current
     player.cameraHeadingDegrees = cameraHeadingFromYaw(yaw)
     baseTarget.set(position.x, position.y + 0.45, position.z)
+    const smoothTarget = visualTarget.current
+    const snapDistance = FEEL.presentation.camera.teleportSnapDistance
+    if (
+      !visualTargetInitialized.current ||
+      smoothTarget.distanceToSquared(baseTarget) > snapDistance * snapDistance
+    ) {
+      smoothTarget.copy(baseTarget)
+      visualTargetInitialized.current = true
+    } else {
+      smoothTarget.x = MathUtils.damp(
+        smoothTarget.x,
+        baseTarget.x,
+        FEEL.presentation.camera.followDamping,
+        deltaSeconds,
+      )
+      smoothTarget.y = MathUtils.damp(
+        smoothTarget.y,
+        baseTarget.y,
+        FEEL.presentation.camera.followDamping,
+        deltaSeconds,
+      )
+      smoothTarget.z = MathUtils.damp(
+        smoothTarget.z,
+        baseTarget.z,
+        FEEL.presentation.camera.followDamping,
+        deltaSeconds,
+      )
+    }
 
     const horizontalDistance = Math.cos(pitch) * distance
     desiredCamera.set(
-      baseTarget.x + Math.sin(yaw) * horizontalDistance,
-      baseTarget.y + Math.sin(pitch) * distance,
-      baseTarget.z + Math.cos(yaw) * horizontalDistance,
+      smoothTarget.x + Math.sin(yaw) * horizontalDistance,
+      smoothTarget.y + Math.sin(pitch) * distance,
+      smoothTarget.z + Math.cos(yaw) * horizontalDistance,
     )
     applyShoulderOffset(
-      baseTarget,
+      smoothTarget,
       desiredCamera,
       PLAYER.camera.shoulderOffset,
       right,
@@ -178,6 +210,21 @@ export function CameraRig() {
     player.cameraDistance = renderedDistance
 
     const settings = getSettingsRuntimeSnapshot()
+    const perspectiveCamera = camera as PerspectiveCamera
+    const desiredFov =
+      isRunFovActive() && !settings.reduceMotion
+        ? FEEL.presentation.camera.runFovDegrees
+        : FEEL.presentation.camera.baseFovDegrees
+    const nextFov = MathUtils.damp(
+      perspectiveCamera.fov,
+      desiredFov,
+      FEEL.presentation.camera.fovDamping,
+      deltaSeconds,
+    )
+    if (Math.abs(nextFov - perspectiveCamera.fov) > 0.001) {
+      perspectiveCamera.fov = nextFov
+      perspectiveCamera.updateProjectionMatrix()
+    }
     const shake = stepFeelShake(
       deltaSeconds,
       isGameplayTimePaused(),

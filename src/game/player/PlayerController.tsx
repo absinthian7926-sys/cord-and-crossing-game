@@ -6,10 +6,20 @@ import {
   type RapierCollider,
   type RapierRigidBody,
 } from '@react-three/rapier'
-import { useCallback, useEffect, useRef } from 'react'
-import { Group, Vector3, type AnimationClip, type Object3D } from 'three'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import {
+  AdditiveBlending,
+  Color,
+  Group,
+  Mesh,
+  ShaderMaterial,
+  Vector3,
+  type AnimationClip,
+  type Object3D,
+} from 'three'
 import { AUDIO } from '../../data/audio'
 import { ENEMY_AI } from '../../data/enemies'
+import { FEEL } from '../../data/feel'
 import { PLAYER } from '../../data/player'
 import { ZONE } from '../../data/zone'
 import {
@@ -30,6 +40,7 @@ import {
   cancelHeelstonePassByDodge,
   clearEffectsOnDeath,
   effectRuntime,
+  hasStrength,
   isHeelstonePassRunning,
 } from '../effects/effectRuntime'
 import { resetEnemiesNearDeathToReturn } from '../enemies/enemyRuntime'
@@ -40,6 +51,13 @@ import {
   stepFootsteps,
   type FootstepInput,
 } from '../feel/footsteps'
+import {
+  emitDodgeDust,
+  emitFootstepDust,
+  setHeldPose,
+  setRunFovActive,
+  visualAnimationDelta,
+} from '../feel/presentationRuntime'
 import { getPausableDelta } from '../pause/pauseRuntime'
 import { ModelSlot } from '../models/ModelSlot'
 import {
@@ -77,6 +95,79 @@ const input = new Vector3(),
   translation = { x: 0, y: 0, z: 0 }
 const deathRespawn = { x: 0, z: 0 }
 const safeZoneRadiusSquared = ENEMY_AI.safeZoneRadius * ENEMY_AI.safeZoneRadius
+
+const strengthAuraVertexShader = `
+  varying vec3 vViewNormal;
+  varying vec3 vViewDirection;
+
+  void main() {
+    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+    vViewNormal = normalize(normalMatrix * normal);
+    vViewDirection = normalize(-viewPosition.xyz);
+    gl_Position = projectionMatrix * viewPosition;
+  }
+`
+
+const strengthAuraFragmentShader = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uTime;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDirection;
+
+  void main() {
+    float rim = pow(
+      1.0 - max(0.0, dot(normalize(vViewNormal), normalize(vViewDirection))),
+      2.25
+    );
+    float pulse = 0.88 + 0.12 * sin(
+      uTime * ${String(FEEL.presentation.strengthAura.pulseHz * Math.PI * 2)}
+    );
+    gl_FragColor = vec4(uColor * 1.65, uOpacity * rim * pulse);
+  }
+`
+
+function StrengthAura() {
+  const mesh = useRef<Mesh>(null)
+  const material = useRef<ShaderMaterial>(null)
+  const uniforms = useMemo(
+    () => ({
+      uColor: { value: new Color(FEEL.presentation.strengthAura.color) },
+      uOpacity: { value: FEEL.presentation.strengthAura.opacity },
+      uTime: { value: 0 },
+    }),
+    [],
+  )
+
+  useFrame((_, rawDeltaSeconds) => {
+    const active = hasStrength()
+    if (mesh.current) mesh.current.visible = active
+    if (!active || !material.current) return
+    material.current.uniforms.uTime.value += getPausableDelta(rawDeltaSeconds)
+  })
+
+  return (
+    <mesh
+      ref={mesh}
+      visible={false}
+      position={[0, 0.18, 0]}
+      scale={[0.62, 1.12, 0.62]}
+      renderOrder={8}
+    >
+      <sphereGeometry args={[0.72, 12, 8]} />
+      <shaderMaterial
+        ref={material}
+        uniforms={uniforms}
+        vertexShader={strengthAuraVertexShader}
+        fragmentShader={strengthAuraFragmentShader}
+        transparent
+        depthWrite={false}
+        blending={AdditiveBlending}
+        toneMapped={false}
+      />
+    </mesh>
+  )
+}
 
 function isInsideWaystationSafeZone(
   enabled: boolean,
@@ -136,6 +227,7 @@ export function PlayerController() {
       destroyAnimationController(animation.current)
       animation.current = createAnimationController(object, clips)
       const modelBlade = object.getObjectByName('reachblade')
+      setHeldPose(modelBlade)
       if (modelBlade) modelBlade.visible = false
     },
     [],
@@ -165,6 +257,12 @@ export function PlayerController() {
       inputState.grounded = grounded
       inputState.speedMetersPerSecond = speedMetersPerSecond
       inputState.running = running
+      setRunFovActive(
+        !dead &&
+          !dodging &&
+          running &&
+          speedMetersPerSecond > FEEL.animation.movementEpsilon,
+      )
       const selection = selectHeroAnimation(
         inputState,
         animationSelection.current,
@@ -172,7 +270,7 @@ export function PlayerController() {
       stepAnimationController(
         animation.current,
         selection.clipId,
-        deltaSeconds,
+        visualAnimationDelta(deltaSeconds),
         selection.timeScale,
         selection.crossfadeSeconds,
         selection.normalizedTime,
@@ -201,6 +299,8 @@ export function PlayerController() {
       character.current = null
       destroyAnimationController(animation.current)
       animation.current = null
+      setRunFovActive(false)
+      setHeldPose(undefined)
     }
   }, [world])
 
@@ -360,6 +460,15 @@ export function PlayerController() {
         dodgeLeft.current = PLAYER.movement.dodgeDurationSeconds
         cooldown.current = PLAYER.movement.dodgeCooldownSeconds
         invulnerableLeft.current = PLAYER.movement.dodgeInvulnerabilitySeconds
+        const worldConfiguration = getWorldConfiguration()
+        emitDodgeDust(
+          store.position.x,
+          worldConfiguration.sampleHeight(store.position.x, store.position.z) +
+            0.035,
+          store.position.z,
+          dodge.x,
+          dodge.z,
+        )
       }
     }
     if (consumeInput('jump') && controller.computedGrounded())
@@ -470,6 +579,7 @@ export function PlayerController() {
         AUDIO.footsteps.gain,
         audioStep.pitch,
       )
+      emitFootstepDust(position.x, terrainHeight + 0.025, position.z, running)
     }
     if (audioStep.landing) emitAudioEvent(audioBus, 'landing')
     stepHeroAnimation(delta, false, dodging, grounded, movementSpeed, running)
@@ -488,6 +598,7 @@ export function PlayerController() {
         args={[PLAYER.collider.halfHeight, PLAYER.collider.radius]}
       />
       <group ref={visual}>
+        <StrengthAura />
         <ModelSlot
           model="hero"
           onReady={modelReady}

@@ -1,0 +1,113 @@
+import type { QualityLevel } from './zone'
+
+type TieredCount = Readonly<Record<QualityLevel, number>>
+
+// Presentation-only values for the visual and feel pass. These values never
+// participate in physics, combat, quest progress, or save data.
+export const VISUALS = {
+  sky: {
+    distanceByQuality: { Low: 360, Medium: 520, High: 680 },
+    turbidity: 5,
+    rayleigh: 2.2,
+    mieCoefficient: 0.003,
+    mieDirectionalG: 0.76,
+    radianceScale: 0.34,
+  },
+  lighting: {
+    shadowRadius: 3.5,
+    skylightColor: '#c2ddf6',
+    bounceColor: '#e4c9a7',
+    fillIntensity: 2.2,
+    fogNear: 28,
+    fogFar: 425,
+  },
+  clouds: {
+    drift: 0.0018,
+    color: '#fff0d7',
+    opacity: 0.54,
+  },
+  coastalHaze: {
+    countByQuality: { Low: 4, Medium: 7, High: 10 } satisfies TieredCount,
+    maximumCount: 10,
+    westX: -250,
+    eastX: -38,
+    zSpan: 920,
+    minimumHeight: 5,
+    heightRange: 18,
+    minimumWidth: 92,
+    widthRange: 115,
+    minimumHeightScale: 18,
+    heightScaleRange: 18,
+    driftMetersPerSecond: 0.7,
+    opacity: 0.3,
+    color: '#cdd9d5',
+  },
+  gulls: {
+    countByQuality: { Low: 4, Medium: 8, High: 12 } satisfies TieredCount,
+    maximumCount: 12,
+    center: [-118, -155] as const,
+    minimumRadius: 24,
+    radiusRange: 64,
+    minimumAltitude: 24,
+    altitudeRange: 24,
+    minimumAngularSpeed: 0.045,
+    angularSpeedRange: 0.055,
+    color: '#ded8c8',
+  },
+  sea: {
+    segmentsByQuality: {
+      Low: [40, 96],
+      Medium: [64, 144],
+      High: [88, 192],
+    } as const satisfies Readonly<
+      Record<QualityLevel, readonly [number, number]>
+    >,
+    deepColor: '#255665',
+    shallowColor: '#599f9a',
+    foamColor: '#d6ddd4',
+    waveAmplitude: 0.16,
+    secondaryWaveAmplitude: 0.07,
+    waveSpeed: 0.42,
+    foamWidth: 6.5,
+    glintPower: 96,
+    glintStrength: 2.4,
+  },
+  terrain: {
+    grassColor: '#82845c',
+    dirtColor: '#b29468',
+    rockColor: '#8a9291',
+    roadColor: '#b99a74',
+    fieldResolution: 256,
+    roadSubdivisions: 5,
+    roadAcross: 10,
+    highRockStart: 40,
+    highRockEnd: 59,
+    dirtSlopeStart: 0.035,
+    dirtSlopeEnd: 0.14,
+    rockSlopeStart: 0.12,
+    rockSlopeEnd: 0.38,
+  },
+  scenery: {
+    windSpeed: 1.35,
+    windStrength: 0.085,
+    rockMinimumAspect: 0.75,
+    rockAspectRange: 0.58,
+    rockMaximumTiltRadians: 0.21,
+  },
+  rail: {
+    segmentsPerSpan: 4,
+    sagMeters: 0.13,
+    swayMeters: 0.025,
+    swaySpeed: 0.85,
+  },
+  fire: {
+    emberCountByQuality: { Low: 8, Medium: 14, High: 20 } satisfies TieredCount,
+    maximumEmbers: 20,
+    flickerSpeed: 7.5,
+    minimumLightIntensity: 8,
+    lightIntensityRange: 6,
+    emberRiseMeters: 2.2,
+    emberRadius: 0.035,
+    flameOpacity: 0.85,
+  },
+} as const
