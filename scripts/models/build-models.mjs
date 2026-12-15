@@ -1455,6 +1455,48 @@ function timberKit(builder) {
   return { beam, post, add }
 }
 
+// Salt-scoured grain, dark feet and crossing turns of hemp. The top of
+// the taller post narrows inside the target so both faces stay legible.
+function practiceTimber(add, x, target = false) {
+  const radius = target ? 0.14 : 0.11
+  const top = target ? 2 : 1.5
+  const lash = target ? 1.1 : 1.25
+  add(
+    (band) => {
+      band(PALETTE.wood, [
+        [0, radius, radius],
+        [lash, radius * 0.81, radius * 0.81],
+        ...(target ? [[1.25, 0.08, 0.018]] : []),
+        [top - 0.035, target ? 0.08 : 0.088, target ? 0.018 : 0.087],
+        [top, target ? 0.068 : 0.072, target ? 0.018 : 0.073],
+      ])
+      band(PALETTE.darkWood, [
+        [0, radius, radius],
+        [0.17, radius, radius, 0, 0, 0.016],
+      ])
+      for (const sign of [-1, 1])
+        band(
+          PALETTE.saltWood,
+          [
+            [0.19, 0.007, 0.012, sign * radius * 0.94],
+            [0.76, 0.028, 0.018, sign * radius * 0.83],
+            [lash - 0.09, 0.008, 0.008, sign * radius * 0.82],
+          ],
+          4,
+        )
+      for (const turn of [-1, 0, 1]) {
+        const y = lash + turn * 0.057
+        band(turn ? '#d2b37e' : PALETTE.rope, [
+          [y - 0.025, radius, radius, 0, 0, 0.012],
+          [y + 0.025, radius, radius, 0, 0, 0.012],
+        ])
+      }
+    },
+    [x, 0, 0],
+    [0, Math.PI / 8, 0],
+  )
+}
+
 function buildProp(name) {
   const b = createBuilder(name)
   const p = b.part
@@ -1870,31 +1912,58 @@ function buildProp(name) {
       p(r, 'shaft', 'box', 'iron', [0.52, 0, 0], [0.7, 0.1, 0.1])
       p(r, 'tooth', 'box', 'iron', [0.82, -0.12, 0], [0.1, 0.28, 0.1])
       break
-    case 'practiceRail':
-      for (const x of [-1.5, 1.5])
-        p(r, `post-${x}`, 'cylinder', 'wood', [x, 0.75, 0], [0.22, 1.5, 0.22])
-      p(
-        r,
-        'rope',
-        'cylinder',
-        'rope',
+    case 'practiceRail': {
+      const { add } = timberKit(b)
+      for (const x of [-1.5, 1.5]) practiceTimber(add, x)
+      // Twist two strands within the original 9 cm rope silhouette.
+      add(
+        (band) => {
+          for (const side of [-1, 1]) {
+            const strand = Array.from({ length: 41 }, (_, i) => {
+              const angle = (i * Math.PI) / 2
+              return [
+                3 * (i / 40 - 0.5),
+                0.028,
+                0.028,
+                side * 0.017 * Math.sin(angle),
+                side * 0.017 * Math.cos(angle),
+              ]
+            })
+            band(side < 0 ? '#cbaa70' : PALETTE.rope, strand, 5)
+          }
+        },
         [0, 1.25, 0],
-        [0.09, 3, 0.09],
         [0, 0, Math.PI / 2],
       )
       break
-    case 'targetPost':
-      p(r, 'post', 'cylinder', 'wood', [0, 1, 0], [0.28, 2, 0.28])
-      p(
-        r,
-        'target',
-        'cylinder',
-        'cloth',
+    }
+    case 'targetPost': {
+      const { add } = timberKit(b)
+      practiceTimber(add, 0, true)
+      // Symmetric layers keep the rings visible from either side of the rail.
+      add(
+        (band) => {
+          for (const [color, radius, depth] of [
+            [PALETTE.darkWood, 0.45, 0.048],
+            ['#d8c59b', 0.399, 0.051],
+            ['#473c33', 0.306, 0.054],
+            ['#d8c59b', 0.212, 0.057],
+            [PALETTE.accent, 0.111, 0.06],
+          ])
+            band(
+              color,
+              [
+                [-depth, radius, radius],
+                [depth, radius, radius],
+              ],
+              16,
+            )
+        },
         [0, 1.7, 0],
-        [0.9, 0.12, 0.9],
-        [Math.PI / 2, 0, 0],
+        [Math.PI / 2, Math.PI / 16, 0],
       )
       break
+    }
     case 'snagPost':
       p(r, 'post', 'cylinder', 'wood', [0, 0.8, 0], [0.5, 1.6, 0.5])
       p(

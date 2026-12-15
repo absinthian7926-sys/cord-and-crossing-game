@@ -15,6 +15,7 @@ import {
 import { VISUALS } from '../../data/visuals'
 import { ZONE } from '../../data/zone'
 import { coastalField } from './coastalSurface'
+import { withCoastalFog } from './coastalFog'
 import {
   heightAt,
   TERRAIN_CELL_SIZE,
@@ -109,28 +110,33 @@ const seaFragmentShader = /* glsl */ `
       vec2(0.042, 0.019) * uTime).rg - 0.5;
     float chop = texture2D(uField, surface * vec2(0.31, 0.095) +
       vec2(0.05, 0.025) * uTime).r - 0.5;
-    vec3 normal = normalize(vWorldNormal + vec3(waves.x * 0.3, 0.0, chop * 0.22));
+    // Broad strokes carry the swell beyond the fine ripple mip levels.
+    vec2 swell = texture2D(uField, surface * vec2(0.041, 0.014) -
+      vec2(0.012, -0.005) * uTime).ra - 0.5;
+    vec3 normal = normalize(vWorldNormal +
+      vec3(waves.x * 0.55 + swell.x * 0.52, 0.0, chop * 0.42));
     vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
     vec3 sunDirection = normalize(uSunDirection);
     float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 3.0);
     float sunlight = 0.36 + max(dot(normal, sunDirection), 0.0) * 0.64;
     vec3 halfDirection = normalize(viewDirection + sunDirection);
     float glint = pow(max(dot(normal, halfDirection), 0.0), uGlintPower) *
-      uGlintStrength;
+      uGlintStrength * (0.40 + 0.60 * smoothstep(-0.1, 0.21, swell.y + waves.x));
 
     vec2 grid = ((surface - uGridOrigin) / uCellSize + 0.5) / uGridSize;
     float bed = (texture2D(uSeabed, grid).r * 255.0 - 128.0) / 15.0;
     float shoreDistance = max(0.0, vWave - bed) * 4.0 + max(0.0, uGridOrigin.x - surface.x);
     float shoreBand = 1.0 - smoothstep(0.5, uFoamWidth, shoreDistance);
     float foamRipple = 0.5 + 0.5 * sin(shoreDistance * 2.8 + uTime * 1.7 +
-      waves.x * 3.0 + chop * 4.0);
+      waves.x * 5.0 + chop * 7.0 + swell.x * 6.0);
     float crest = smoothstep(0.08, 0.21, vWave);
-    float foam = shoreBand * (0.18 + 0.78 * smoothstep(0.40, 0.88, foamRipple + waves.y * 0.5));
+    float foam = shoreBand * (0.10 + 0.83 * smoothstep(0.47, 0.95,
+      foamRipple + waves.y * 0.65 + swell.y * 0.36 - chop));
     foam = clamp(foam + crest * shoreBand * 0.32, 0.0, 0.9);
 
     float shallows = 1.0 - smoothstep(8.0, 75.0, shoreDistance);
-    vec3 water = mix(uDeepColor, uShallowColor, shallows * 0.72 + fresnel * 0.28);
-    water *= (sunlight + 0.25 + waves.x * 0.34 + chop * 0.36);
+    vec3 water = mix(uDeepColor, uShallowColor, shallows * 0.72 + fresnel * 0.18);
+    water *= (sunlight + 0.18 + waves.x * 0.42 + chop * 0.38 + swell.x * 0.73);
     water += uSunColor * glint;
     water = mix(water, uFoamColor, foam);
 
@@ -161,38 +167,40 @@ export function Sea() {
   )
   const material = useMemo(
     () =>
-      new ShaderMaterial({
-        uniforms: {
-          ...UniformsUtils.clone(UniformsLib.fog),
-          uTime: { value: 0 },
-          uWaveAmplitude: { value: VISUALS.sea.waveAmplitude },
-          uSecondaryWaveAmplitude: {
-            value: VISUALS.sea.secondaryWaveAmplitude,
+      withCoastalFog(
+        new ShaderMaterial({
+          uniforms: {
+            ...UniformsUtils.clone(UniformsLib.fog),
+            uTime: { value: 0 },
+            uWaveAmplitude: { value: VISUALS.sea.waveAmplitude },
+            uSecondaryWaveAmplitude: {
+              value: VISUALS.sea.secondaryWaveAmplitude,
+            },
+            uWaveSpeed: { value: VISUALS.sea.waveSpeed },
+            uDeepColor: { value: new Color(VISUALS.sea.deepColor) },
+            uShallowColor: { value: new Color(VISUALS.sea.shallowColor) },
+            uFoamColor: { value: new Color(VISUALS.sea.foamColor) },
+            uSunColor: { value: new Color(ZONE.lighting.sunColor) },
+            uSunDirection: {
+              value: new Vector3(...ZONE.lighting.sunDirection).normalize(),
+            },
+            uSeabed: { value: buildSeabed() },
+            uField: { value: coastalField },
+            uCellSize: { value: TERRAIN_CELL_SIZE },
+            uGridSize: { value: new Vector2(columns, rows) },
+            uGridOrigin: {
+              value: new Vector2(ZONE.bounds.minimumX, ZONE.bounds.minimumZ),
+            },
+            uFoamWidth: { value: VISUALS.sea.foamWidth },
+            uGlintPower: { value: VISUALS.sea.glintPower },
+            uGlintStrength: { value: VISUALS.sea.glintStrength },
           },
-          uWaveSpeed: { value: VISUALS.sea.waveSpeed },
-          uDeepColor: { value: new Color(VISUALS.sea.deepColor) },
-          uShallowColor: { value: new Color(VISUALS.sea.shallowColor) },
-          uFoamColor: { value: new Color(VISUALS.sea.foamColor) },
-          uSunColor: { value: new Color(ZONE.lighting.sunColor) },
-          uSunDirection: {
-            value: new Vector3(...ZONE.lighting.sunDirection).normalize(),
-          },
-          uSeabed: { value: buildSeabed() },
-          uField: { value: coastalField },
-          uCellSize: { value: TERRAIN_CELL_SIZE },
-          uGridSize: { value: new Vector2(columns, rows) },
-          uGridOrigin: {
-            value: new Vector2(ZONE.bounds.minimumX, ZONE.bounds.minimumZ),
-          },
-          uFoamWidth: { value: VISUALS.sea.foamWidth },
-          uGlintPower: { value: VISUALS.sea.glintPower },
-          uGlintStrength: { value: VISUALS.sea.glintStrength },
-        },
-        vertexShader: seaVertexShader,
-        fragmentShader: seaFragmentShader,
-        fog: true,
-        toneMapped: true,
-      }),
+          vertexShader: seaVertexShader,
+          fragmentShader: seaFragmentShader,
+          fog: true,
+          toneMapped: true,
+        }),
+      ),
     [],
   )
 

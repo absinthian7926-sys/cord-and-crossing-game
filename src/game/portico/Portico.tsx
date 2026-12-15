@@ -50,8 +50,13 @@ import {
 
 const vertexShader = `
   varying vec2 vUv;
+  varying float vParallax;
   void main() {
     vUv = uv;
+    // Project the front corner of the nearer post into screen-plane space.
+    // The stone otherwise hides the bright seam when approached at an angle.
+    vec3 eye = (cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz) * mat3(modelMatrix);
+    vParallax = clamp(eye.x / max(0.1, abs(eye.z)), -1.5, 1.5);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `
@@ -70,12 +75,14 @@ const fragmentShader = `
   uniform float uEdgeBrightness;
   uniform float uFilamentBrightness;
   uniform float uPillarInset;
+  varying float vParallax;
   varying vec2 vUv;
 
   void main() {
     // The logical screen spans pillar centers. Light the visible inner
     // faces, not the portion of the plane hidden inside the stone.
-    float edgeDistance = min(vUv.x, 1.0 - vUv.x) - uPillarInset;
+    float edgeDistance = min(vUv.x + uPillarInset * min(0.0, vParallax),
+      1.0 - vUv.x - uPillarInset * max(0.0, vParallax)) - uPillarInset;
     float edge = 1.0 - smoothstep(0.0, uSoftEdge, edgeDistance);
     float ripple = 0.5 + 0.5 * sin(
       (vUv.y - uTime * uRippleSpeed) * uVerticalFrequency +

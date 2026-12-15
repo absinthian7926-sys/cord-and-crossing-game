@@ -44,14 +44,9 @@ import {
   getSettingsRuntimeSnapshot,
   subscribeSettingsRuntime,
 } from '../settings/settingsRuntime'
-import { ROAD_LENGTH, roadPointAt, sampleRoad } from './road'
-import { coastalField, groundMaterial } from './coastalSurface'
-import {
-  heightAt,
-  TERRAIN_CELL_SIZE,
-  worldXForGridIndex,
-  worldZForGridIndex,
-} from './terrain'
+import { ROAD_LENGTH, roadPointAt } from './road'
+import { coastalField, terrainSurfaceHeight } from './coastalSurface'
+import { heightAt } from './terrain'
 
 const matrix = new Matrix4()
 const position = new Vector3()
@@ -249,89 +244,6 @@ function CameraFadingCampBlocker({
       <group ref={visual}>{children}</group>
     </RigidBody>
   )
-}
-
-// Sample the same pair of triangles as TerrainView at close range. The
-// centreline height alone leaves wide sections of road suspended over slopes.
-function roadSurfaceHeight(x: number, z: number): number {
-  const gx = (x - ZONE.bounds.minimumX) / TERRAIN_CELL_SIZE
-  const gz = (z - ZONE.bounds.minimumZ) / TERRAIN_CELL_SIZE
-  const left = Math.floor(gx)
-  const top = Math.floor(gz)
-  const u = gx - left
-  const v = gz - top
-  const x0 = worldXForGridIndex(left)
-  const z0 = worldZForGridIndex(top)
-  const x1 = worldXForGridIndex(left + 1)
-  const z1 = worldZForGridIndex(top + 1)
-  const b = heightAt(x1, z0)
-  const c = heightAt(x0, z1)
-  return u + v < 1
-    ? heightAt(x0, z0) * (1 - u - v) + b * u + c * v
-    : heightAt(x1, z1) * (u + v - 1) + b * (1 - v) + c * (1 - u)
-}
-
-function buildRoad(): Mesh {
-  const sampleCount =
-    Math.ceil(ROAD_LENGTH / ZONE.road.sampleSpacing) *
-      VISUALS.terrain.roadSubdivisions +
-    1
-  const samples = sampleRoad(new Float32Array(sampleCount * 2), sampleCount)
-  const across = VISUALS.terrain.roadAcross
-  const stride = across + 1
-  const positions = new Float32Array(sampleCount * stride * 3)
-  const colors = new Float32Array(sampleCount * stride * 3)
-  const uvs = new Float32Array(sampleCount * stride * 2)
-  const indices = new Uint32Array((sampleCount - 1) * across * 6)
-  const halfWidth = ZONE.road.width / 2
-  let offset = 0
-  for (let index = 0; index < sampleCount; index += 1) {
-    const previous = Math.max(0, index - 1)
-    const next = Math.min(sampleCount - 1, index + 1)
-    const dx = samples[next * 2] - samples[previous * 2]
-    const dz = samples[next * 2 + 1] - samples[previous * 2 + 1]
-    const inverseLength = 1 / Math.max(Number.EPSILON, Math.hypot(dx, dz))
-    const distance = (ROAD_LENGTH * index) / (sampleCount - 1)
-    const toCart = Math.min(
-      ...ZONE.road.wreckDistances.map((mark) => Math.abs(mark - distance)),
-    )
-    for (let column = 0; column <= across; column++) {
-      const u = column / across
-      const lateral = (1 - u * 2) * halfWidth * inverseLength
-      const x = samples[index * 2] - dz * lateral
-      const z = samples[index * 2 + 1] + dx * lateral
-      const vertex = index * stride + column
-      positions[vertex * 3] = x
-      positions[vertex * 3 + 1] =
-        roadSurfaceHeight(x, z) + ZONE.road.surfaceOffset
-      positions[vertex * 3 + 2] = z
-      uvs[vertex * 2] = u
-      uvs[vertex * 2 + 1] = Math.min(distance, ROAD_LENGTH - distance)
-      // Bake soft contact beneath the parked carts, including on Low.
-      const acrossCart = (u - 0.5) * ZONE.road.width
-      const shade =
-        1 - 0.55 * Math.exp(-((toCart / 1.68) ** 2 + (acrossCart / 1.1) ** 2))
-      colors.fill(shade, vertex * 3, vertex * 3 + 3)
-      if (column === across || index === sampleCount - 1) continue
-      const nextVertex = vertex + stride
-      indices[offset++] = vertex
-      indices[offset++] = nextVertex
-      indices[offset++] = vertex + 1
-      indices[offset++] = vertex + 1
-      indices[offset++] = nextVertex
-      indices[offset++] = nextVertex + 1
-    }
-  }
-
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(positions, 3))
-  geometry.setAttribute('color', new BufferAttribute(colors, 3))
-  geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
-  geometry.setIndex(new BufferAttribute(indices, 1))
-  geometry.computeVertexNormals()
-  const road = new Mesh(geometry, groundMaterial('road'))
-  road.receiveShadow = true
-  return road
 }
 
 function sampleCliffRail(): Point[] {
@@ -594,7 +506,7 @@ function WreckedCart({ distance }: { distance: number }) {
   // Only the artwork follows the two local gradients. Keep the original
   // fixed collider and the outer group's placement exactly as authored.
   const surface = (x: number, z: number) =>
-    roadSurfaceHeight(
+    terrainSurfaceHeight(
       point.x + Math.cos(yaw) * x + Math.sin(yaw) * z,
       point.z - Math.sin(yaw) * x + Math.cos(yaw) * z,
     )
@@ -618,11 +530,7 @@ function WreckedCart({ distance }: { distance: number }) {
       </RigidBody>
       <group
         rotation={[bank, 0, incline]}
-        position={[
-          0,
-          surface(0, 0) + ZONE.road.surfaceOffset * 0.5 - ground,
-          0,
-        ]}
+        position={[0, surface(0, 0) - ground, 0]}
       >
         <ModelSlot
           model="cart"
@@ -828,7 +736,6 @@ function RuinShelf() {
 }
 
 export function Locations() {
-  const road = useMemo(buildRoad, [])
   const railSamples = useMemo(sampleCliffRail, [])
   const rail = useMemo(() => buildRail(railSamples), [railSamples])
 
@@ -854,19 +761,16 @@ export function Locations() {
 
   useEffect(
     () => () => {
-      road.geometry.dispose()
-      ;(road.material as MeshStandardMaterial).dispose()
       rail.posts.geometry.dispose()
       ;(rail.posts.material as MeshStandardMaterial).dispose()
       rail.rope.geometry.dispose()
       ;(rail.rope.material as LineBasicMaterial).dispose()
     },
-    [rail, road],
+    [rail],
   )
 
   return (
     <>
-      <primitive object={road} />
       <Waystation />
       {ZONE.road.wreckDistances.map((distance) => (
         <WreckedCart key={distance} distance={distance} />

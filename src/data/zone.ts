@@ -48,7 +48,6 @@ export const ZONE = {
   },
   road: {
     width: 6,
-    surfaceOffset: 0.04,
     flattenRadius: 13,
     scatterExclusionRadius: 9,
     sampleSpacing: 3,
@@ -89,11 +88,11 @@ export const ZONE = {
   lighting: {
     sunDirection: [-0.933, 0.259, 0.25],
     sunColor: '#ffc98a',
-    sunIntensity: 2.4,
+    sunIntensity: 3.55,
     hemisphereIntensity: 0.7,
     shadowExtent: 90,
     shadowDistance: 160,
-    shadowBias: -0.0005,
+    shadowBias: -0.00012,
     shadowMapByQuality: { Low: 1_024, Medium: 1_024, High: 2_048 },
   },
   fog: {

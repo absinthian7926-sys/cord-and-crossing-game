@@ -15,6 +15,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MODEL_ASSETS, type ModelId } from '../../data/models'
+import { finishProp, lightSilhouette } from './surfaceFinish'
 import {
   recordModelLoaded,
   reportModelFailure,
@@ -109,10 +110,12 @@ function batchCharacter(object: Object3D, source: Object3D) {
   object.updateMatrixWorld(true)
   const body = new SkinnedMesh(
     geometry,
-    new MeshStandardMaterial({
-      roughness: parts[0].material.roughness,
-      vertexColors: true,
-    }),
+    lightSilhouette(
+      new MeshStandardMaterial({
+        roughness: parts[0].material.roughness,
+        vertexColors: true,
+      }),
+    ),
   )
   body.name = 'optimized-body'
   body.castShadow = true
@@ -133,23 +136,35 @@ type LoadedModelProps = {
 
 function LoadedModel({ model, path, onReady }: LoadedModelProps) {
   const { scene, animations } = useGLTF(path, false, true)
-  const { object, body } = useMemo(() => {
+  const { object, body, finishes } = useMemo(() => {
     const clone = scene.clone(true)
+    const finishes: MeshStandardMaterial[] = []
     clone.traverse((child) => {
       if (!(child instanceof Mesh)) return
+      if (
+        !animations.length &&
+        child.material instanceof MeshStandardMaterial
+      ) {
+        const material = finishProp(model, child.material)
+        if (material !== child.material) {
+          finishes.push(material)
+          child.material = material
+        }
+      }
       child.castShadow = true
       child.receiveShadow = true
     })
     const body = animations.length ? batchCharacter(clone, scene) : null
-    return { object: clone, body }
-  }, [animations, scene])
+    return { object: clone, body, finishes }
+  }, [animations, scene, model])
 
   useEffect(
     () => () => {
       body?.skeleton.dispose()
       body?.material.dispose()
+      for (const material of finishes) material.dispose()
     },
-    [body],
+    [body, finishes],
   )
 
   useEffect(() => {

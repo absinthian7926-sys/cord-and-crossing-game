@@ -24,6 +24,9 @@ export function Lighting() {
   useEffect(() => {
     const light = sun.current
     if (!light) return
+    // Three does not refresh an orthographic shadow projection when R3F
+    // assigns camera bounds. Apply the full player-centred shadow volume.
+    light.shadow.camera.updateProjectionMatrix()
     if (
       light.shadow.mapSize.width === shadowMapSize &&
       light.shadow.mapSize.height === shadowMapSize
@@ -73,7 +76,6 @@ export function Lighting() {
         castShadow
         color={ZONE.lighting.sunColor}
         intensity={ZONE.lighting.sunIntensity}
-        shadow-mapSize={[shadowMapSize, shadowMapSize]}
         shadow-camera-left={-shadowExtent}
         shadow-camera-right={shadowExtent}
         shadow-camera-top={shadowExtent}

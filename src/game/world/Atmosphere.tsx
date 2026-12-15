@@ -96,8 +96,12 @@ function PhysicalSky({
           smoothstep(0.04, 0.19, altitude) * uCloudOpacity;
         vec3 vapor = uCloudColor * (0.55 + sunward * 0.65 + 0.2 * veil);
         light = mix(light, vapor, cloud);
-        light += vec3(1.0, 0.48, 0.12) * (pow(max(cosTheta, 0.0), 108.0) *
-          0.27 + sundisk * 6.0) * (1.0 - cloud);
+        light += vec3(1.0, 0.44, 0.09) * (pow(max(cosTheta, 0.0), 67.0) *
+          0.48 + sundisk * 6.0) * (1.0 - cloud);
+        // Let the pale marine layer wrap over the far edge of the ocean.
+        float marine = (1.0 - smoothstep(-0.022, 0.055, direction.y)) *
+          smoothstep(0.0, 0.65, -direction.x);
+        light = mix(light, vec3(0.44, 0.50, 0.51) + vec3(0.08, 0.032, 0.0) * sunward, marine);
         gl_FragColor.rgb = light;
         #include <tonemapping_fragment>
       `,

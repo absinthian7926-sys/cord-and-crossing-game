@@ -1,0 +1,21 @@
+// Decorative only. These clumps never enter the world scatter or physics lists.
+export const VEGETATION = {
+  sage: '#758063',
+  straw: '#b5a17b',
+  transmission: 0.31,
+  shelfHeightScale: 0.48,
+  campHeightScale: 0.72,
+  tileSize: 10,
+  tilesAcross: 5,
+  fadeStart: 12,
+  fadeEnd: 18,
+  patchesPerTile: { Low: 10, Medium: 20, High: 38 },
+  plantsPerPatch: 5,
+  patchRadius: 1.25,
+  rockPatches: { Low: 100, Medium: 200, High: 380 },
+  rockPlants: 3,
+  vergeClearance: 0.16,
+  shoreClearance: 1.1,
+  campClearing: 6,
+  portalClearing: 3.5,
+} as const

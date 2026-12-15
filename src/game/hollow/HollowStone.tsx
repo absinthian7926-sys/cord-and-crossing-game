@@ -62,27 +62,68 @@ function createStoneNoise() {
   return noise
 }
 
+const { practiceRail, targetPost, porticoCenter, presentation } = ZONE.hollow
+
+function stonePoint([x, z]: readonly [number, number]) {
+  return `vec2(${x.toFixed(2)},${z.toFixed(2)})`
+}
+
+// A soft contact patch anchors each foot of the static props. Mirroring across
+// the local centre gives both posts of the rail and both pillars in one test.
+const floorShade = /* glsl */ `
+  vec2 rail = abs(p - ${stonePoint(practiceRail)});
+  rail.x -= ${presentation.practiceRail.postOffsetX.toFixed(2)};
+  vec2 pillar = abs(p - ${stonePoint(porticoCenter)});
+  pillar.x -= ${(ZONE.portico.pillarSpacing / 2).toFixed(2)};
+  vec2 post = p - ${stonePoint(targetPost)};
+  vec2 foot = p - uFoot.xz;
+  float shadow = 1.0 - smoothstep(0.0, 0.29, dot(foot, foot));
+  shadow *= 1.0 - smoothstep(0.95, 1.55, uFoot.y - vStone.y);
+  float props = min(min(dot(rail, rail), dot(post, post)), dot(pillar, pillar) * 0.25);
+  shadow = max(shadow, 1.0 - smoothstep(0.0, 0.27, props));
+  diffuseColor.rgb *= 1.0 - ${stone.contactStrength.toFixed(2)} * shadow;
+  float clearance = ${(ZONE.hollow.size / 2).toFixed(1)} - max(abs(p.x), abs(p.y));
+  float shade = 1.0 - smoothstep(0.0, ${stone.shadedMargin.toFixed(1)}, clearance + 3.0 * (wash - 0.5));
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.32, 0.44, 0.54), shade);
+`
+
 const stoneFragment = /* glsl */ `
-  vec2 p = vStone.xy;
+  #include <color_fragment>
+  #ifdef HOLLOW_FLOOR
+    vec2 p = vStone.xz;
+  #else
+    // The horizontal beds run around the sides of the Hollow. A slight tilt
+    // breaks up the straight edge where the shelter walls meet the ridges.
+    vec2 p = vec2(vStone.x + vStone.z, vStone.y + dot(vStone.xz, vec2(0.12, -0.05)));
+  #endif
   float wash = grain(p * vec2(0.19, 0.36));
   float streak = grain(p * vec2(1.1, 3.3));
   float grit = grain(p * 25.0);
-  float relief = wash * 0.72 + streak * 0.21 + grit * 0.07;
+  float relief = wash * 0.59 + streak * 0.32 + grit * 0.09;
   vec2 fracture = mat2(0.7, 0.37, -0.2, 1.05) * p;
   float seam = abs(grain(fracture + 0.28 * relief) - 0.48);
   float width = max(0.012, fwidth(seam));
   float crack = 1.0 - smoothstep(0.0, width, seam);
   float lip = 1.0 - smoothstep(0.0, width, abs(seam - 0.037));
   float detail = (1.0 - smoothstep(0.015, 0.09, width)) * smoothstep(0.2, 0.65, wash);
-  diffuseColor.rgb *= 0.58 + 0.69 * relief + 0.19 * grit;
-  diffuseColor.rgb *= 1.0 + (lip * 0.2 - crack * 0.59) * detail;
+  diffuseColor.rgb *= 0.39 + 0.96 * relief + 0.24 * grit;
+  diffuseColor.rgb *= 1.0 + (lip * 0.16 - crack * 0.42) * detail;
   diffuseColor.rgb *= mix(vec3(0.7, 0.87, 0.93), vec3(1.15, 1.06, 0.92), relief);
-  diffuseColor.rgb *= 0.67 + 0.33 * smoothstep(0.0, 1.25, vStone.z);
+  #ifdef HOLLOW_FLOOR
+    ${floorShade}
+  #else
+    float bedding = grain(vec2(p.x * 0.17, p.y * 1.8 + 0.54 * wash));
+    float stain = grain(vec2(p.x * 1.8, vStone.y * 0.13));
+    float exposed = smoothstep(0.0, 9.0, vStone.y + 3.0 * (wash - 0.5));
+    diffuseColor.rgb *= 0.54 + 0.63 * bedding + 0.32 * stain;
+    diffuseColor.rgb *= mix(vec3(0.44, 0.59, 0.69), vec3(1.32, 1.18, 1.06), exposed);
+  #endif
 `
 
 type StoneSurfaces = {
   floor: MeshStandardMaterial
   wall: MeshStandardMaterial
+  rock: MeshStandardMaterial
 }
 
 function useHollowStone(): StoneSurfaces {
@@ -90,19 +131,23 @@ function useHollowStone(): StoneSurfaces {
     const noise = createStoneNoise()
     const compile: Material['onBeforeCompile'] = (shader) => {
       shader.uniforms.stoneNoise = { value: noise }
+      shader.uniforms.uFoot = { value: playerStore.getState().position }
       shader.vertexShader =
         'varying vec3 vStone;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-        vec3 p = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vStone = abs((mat3(modelMatrix) * normal).y) > 0.5
-          ? vec3(p.xz, 2.0) : vec3(p.x + p.z, p.y, p.y);`,
+        vec4 stonePosition = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          stonePosition = instanceMatrix * stonePosition;
+        #endif
+        vStone = (modelMatrix * stonePosition).xyz;`,
         )
       shader.fragmentShader =
         `
         varying vec3 vStone;
         uniform sampler2D stoneNoise;
+        uniform vec3 uFoot;
         float grain(vec2 p) { return texture2D(stoneNoise, p / ${stone.noiseSize.toFixed(1)}).r; }
         ` +
         shader.fragmentShader.replace(
@@ -118,12 +163,17 @@ function useHollowStone(): StoneSurfaces {
       result.onBeforeCompile = compile
       return result
     }
-    return { floor: material(stone.floor), wall: material(stone.wall), noise }
+    const floor = material(stone.floor)
+    floor.defines.HOLLOW_FLOOR = 1
+    const rock = material('#ffffff')
+    rock.flatShading = true
+    return { floor, wall: material(stone.wall), rock, noise }
   }, [])
   useEffect(
     () => () => {
       materials.floor.dispose()
       materials.wall.dispose()
+      materials.rock.dispose()
       materials.noise.dispose()
     },
     [materials],
@@ -131,27 +181,27 @@ function useHollowStone(): StoneSurfaces {
   return materials
 }
 
-// All three receding ridges use the same broken, sloping rock profile.
-// Only the tops change height. The base stays behind the perimeter collider.
-function createRidges() {
+// Four rows share one stepped rock profile. Every ledge tapers inside the
+// base so even the lowest row of rubble stays behind the perimeter collider.
+function createRidges(material: MeshStandardMaterial) {
   const random = stoneRandom()
   const half = ZONE.hollow.size / 2
-  const geometry = new CylinderGeometry(0.68, 1, 1, 7, 2)
+  const geometry = new CylinderGeometry(0.52, 1, 1, 7, 4)
   const vertices = geometry.getAttribute('position')
   for (let i = 0; i < vertices.count; i++) {
     const x = vertices.getX(i)
     const z = vertices.getZ(i)
     const y = vertices.getY(i) + 0.5
-    vertices.setY(i, y * (1 + 0.24 * x - 0.1 * z + 0.12 * x * z))
-    vertices.setX(i, x + y * y * 0.19)
+    const ledge = y === 0.5
+    const taper = ledge ? 1.18 : 1
+    const lift = ledge ? 0.64 : y
+    vertices.setY(i, lift * (1 + 0.31 * x - 0.16 * z + 0.12 * x * z))
+    vertices.setX(i, x * taper + y * y * 0.19)
+    vertices.setZ(i, z * taper)
   }
   geometry.computeVertexNormals()
   const count = cliffs.reduce((sum, layer) => sum + layer.countPerSide * 4, 0)
-  const mesh = new InstancedMesh(
-    geometry,
-    new MeshStandardMaterial({ flatShading: true, roughness: 1 }),
-    count,
-  )
+  const mesh = new InstancedMesh(geometry, material, count)
   const matrix = new Matrix4()
   const scale = new Vector3()
   const color = new Color()
@@ -163,16 +213,23 @@ function createRidges() {
       for (let i = 0; i < layer.countPerSide; i++) {
         const along = ((i + random() * 0.5) / layer.countPerSide - 0.5) * span
         const radius = layer.radius * (0.8 + random() * 0.5)
-        const across = sign * (half + layer.setback + radius - 0.5)
+        const across =
+          sign *
+          (half +
+            layer.setback +
+            radius -
+            presentation.shelterWalls.thickness / 2)
         const height =
           layer.height *
-          (0.88 + 0.25 * Math.sin(along * 0.19 + side) + random() * 0.6)
+          (0.79 +
+            0.31 * Math.sin(along * 0.095 + side + layer.setback) +
+            random() * 0.36)
         matrix
           .makeRotationY(random() * Math.PI * 2)
           .scale(scale.set(radius, height, radius))
         matrix.setPosition(
           side % 2 ? along : across,
-          -1,
+          ZONE.hollow.groundHeight,
           side % 2 ? across : along,
         )
         mesh.setMatrixAt(index, matrix)
@@ -194,12 +251,11 @@ export function HollowSurroundings({
   readonly children: (surfaces: StoneSurfaces) => ReactNode
 }) {
   const surfaces = useHollowStone()
-  const ridges = useMemo(createRidges, [])
+  const ridges = useMemo(() => createRidges(surfaces.rock), [surfaces.rock])
   useEffect(
     () => () => {
       ridges.dispose()
       ridges.geometry.dispose()
-      ridges.material.dispose()
     },
     [ridges],
   )
@@ -269,6 +325,7 @@ function HollowSun() {
       <directionalLight
         key={shadowSize}
         ref={sun}
+        onUpdate={(light) => light.shadow.camera.updateProjectionMatrix()}
         target={target}
         color={ZONE.lighting.sunColor}
         intensity={light.sunIntensity}

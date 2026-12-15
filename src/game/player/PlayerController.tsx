@@ -116,10 +116,13 @@ const strengthAuraFragmentShader = `
   varying vec3 vViewDirection;
 
   void main() {
-    float rim = pow(
-      1.0 - max(0.0, dot(normalize(vViewNormal), normalize(vViewDirection))),
-      2.25
-    );
+    vec3 n = normalize(vViewNormal);
+    float facing = clamp(dot(n, normalize(vViewDirection)), 0.0, 1.0);
+    // Roll the glow off before the silhouette of the mesh. Break the rim
+    // into moving pools of light instead of drawing a solid shell.
+    float rim = smoothstep(0.15, 0.56, facing) * (1.0 - smoothstep(0.39, 0.93, facing));
+    float wave = sin(n.x * 6.0 + n.y * 4.0 - uTime * 1.7);
+    rim *= (0.55 + 0.33 * wave) * (1.0 - smoothstep(0.4, 0.88, abs(n.y)));
     float pulse = 0.88 + 0.12 * sin(
       uTime * ${String(FEEL.presentation.strengthAura.pulseHz * Math.PI * 2)}
     );
@@ -154,7 +157,7 @@ function StrengthAura() {
       scale={[0.62, 1.12, 0.62]}
       renderOrder={8}
     >
-      <sphereGeometry args={[0.72, 12, 8]} />
+      <sphereGeometry args={[0.72, 20, 16]} />
       <shaderMaterial
         ref={material}
         uniforms={uniforms}

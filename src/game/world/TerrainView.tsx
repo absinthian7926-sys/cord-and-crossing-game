@@ -8,6 +8,7 @@ import { BufferAttribute, BufferGeometry, Color, LOD, Mesh } from 'three'
 import { VISUALS } from '../../data/visuals'
 import { ZONE } from '../../data/zone'
 import { groundMaterial } from './coastalSurface'
+import { ROAD_LENGTH, roadPointAt, roadProgressAt } from './road'
 import {
   fillColumnMajorHeightGrid,
   fillHeightGrid,
@@ -47,6 +48,7 @@ function createChunkGeometry(
   const uvs = new Float32Array(verticesPerSide * verticesPerSide * 2)
   const colors = new Float32Array(verticesPerSide * verticesPerSide * 3)
   const indices = new Uint32Array(cellsPerSide * cellsPerSide * 6)
+  const nearest = { x: 0, z: 0 }
 
   for (let z = 0; z < verticesPerSide; z += 1) {
     const gridZ = startZ + z * step
@@ -54,10 +56,12 @@ function createChunkGeometry(
       const gridX = startX + x * step
       const vertex = z * verticesPerSide + x
       const positionOffset = vertex * 3
-      positions[positionOffset] = worldXForGridIndex(gridX) - centerX
+      const worldX = worldXForGridIndex(gridX)
+      const worldZ = worldZForGridIndex(gridZ)
+      positions[positionOffset] = worldX - centerX
       positions[positionOffset + 1] =
         grid[heightGridIndex(gridX, gridZ, resolution)]
-      positions[positionOffset + 2] = worldZForGridIndex(gridZ) - centerZ
+      positions[positionOffset + 2] = worldZ - centerZ
       const previousX = Math.max(0, gridX - step)
       const nextX = Math.min(resolution - 1, gridX + step)
       const previousZ = Math.max(0, gridZ - step)
@@ -103,9 +107,15 @@ function createChunkGeometry(
         grassColor.b * grassWeight +
         dirtColor.b * dirtWeight +
         rockColor.b * rockWeight
-      const uvOffset = vertex * 2
-      uvs[uvOffset] = gridX / (resolution - 1)
-      uvs[uvOffset + 1] = gridZ / (resolution - 1)
+      // Distance across and along the cart road, in metres. For this
+      // eastbound route the sign of the Z offset identifies the bank.
+      // Interpolating signed distances preserves both ruts even when a
+      // whole road section fits between two coarse terrain vertices.
+      const progress = roadProgressAt(worldX, worldZ)
+      roadPointAt(progress, nearest)
+      const lateral = Math.hypot(worldX - nearest.x, worldZ - nearest.z)
+      uvs[vertex * 2] = worldZ < nearest.z ? -lateral : lateral
+      uvs[vertex * 2 + 1] = progress * ROAD_LENGTH
     }
   }
 
@@ -146,7 +156,7 @@ export function Terrain() {
       new Float32Array(grid.length),
       resolution,
     )
-    const material = groundMaterial('terrain')
+    const material = groundMaterial()
     const chunksPerSide = (resolution - 1) / ZONE.heightmap.chunkCells
     const lods: LOD[] = []
 
