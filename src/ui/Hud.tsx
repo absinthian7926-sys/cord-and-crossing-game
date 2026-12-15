@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { PLAYER_DEATH } from '../data/enemies'
 import { FEEL } from '../data/feel'
 import { PLAYER } from '../data/player'
@@ -15,7 +15,14 @@ import {
   shouldShowUseKeyPrompt,
 } from '../game/portico/porticoRuntime'
 import { weaponRuntime } from '../game/weapons/weaponRuntime'
-import { getSettingsRuntimeSnapshot } from '../game/settings/settingsRuntime'
+import {
+  getSettingsRuntimeSnapshot,
+  subscribeSettingsRuntime,
+} from '../game/settings/settingsRuntime'
+
+function readReduceMotion() {
+  return getSettingsRuntimeSnapshot().reduceMotion
+}
 
 export type QuestTrackerHud = {
   readonly text: string
@@ -28,6 +35,13 @@ export type HudProps = {
 }
 
 export function Hud({ questTracker = null }: HudProps) {
+  // Set the fade duration when the preference changes, before the next
+  // opacity update. A fast frame can enter Fading between HUD polls.
+  const reduceMotion = useSyncExternalStore(
+    subscribeSettingsRuntime,
+    readReduceMotion,
+    readReduceMotion,
+  )
   const questRevision = questTracker?.revision ?? -1
   const healthFill = useRef<HTMLDivElement>(null)
   const healthValue = useRef<HTMLSpanElement>(null)
@@ -49,7 +63,6 @@ export function Hud({ questTracker = null }: HudProps) {
     cord: '',
     retie: -1,
     deathOpacity: -1,
-    deathPhase: '',
     effectOne: '',
     effectTwo: '',
     showUseKey: false,
@@ -106,7 +119,6 @@ export function Hud({ questTracker = null }: HudProps) {
         lastDisplayed.current.cord = cord.mode
         lastDisplayed.current.retie = retie
       }
-      const reduceMotion = getSettingsRuntimeSnapshot().reduceMotion
       const deathFadeSeconds = reduceMotion
         ? FEEL.reduceMotion.transitionFadeSeconds
         : PLAYER_DEATH.fadeSeconds
@@ -124,15 +136,6 @@ export function Hud({ questTracker = null }: HudProps) {
               ),
             )
           : 0
-      if (
-        deathFade.current &&
-        state.death.phase !== lastDisplayed.current.deathPhase
-      ) {
-        deathFade.current.style.transition = reduceMotion
-          ? `opacity ${FEEL.reduceMotion.transitionFadeSeconds}s ease-out`
-          : 'none'
-        lastDisplayed.current.deathPhase = state.death.phase
-      }
       if (deathOpacity !== lastDisplayed.current.deathOpacity) {
         if (deathFade.current)
           deathFade.current.style.opacity = deathOpacity.toFixed(3)
@@ -211,7 +214,7 @@ export function Hud({ questTracker = null }: HudProps) {
     refresh()
     const interval = window.setInterval(refresh, 100)
     return () => window.clearInterval(interval)
-  }, [])
+  }, [reduceMotion])
 
   useEffect(() => {
     const element = questTrackerElement.current
@@ -284,6 +287,11 @@ export function Hud({ questTracker = null }: HudProps) {
       <div
         ref={deathFade}
         className="death-fade player-death-fade"
+        style={{
+          transition: reduceMotion
+            ? `opacity ${FEEL.reduceMotion.transitionFadeSeconds}s ease-out`
+            : 'none',
+        }}
         aria-hidden="true"
       />
     </div>
