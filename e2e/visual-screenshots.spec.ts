@@ -184,7 +184,8 @@ test('captures the five staged visual-pass views', async ({ page }) => {
   ])
 
   const portico = { x: ZONE.portico.center[0], z: ZONE.portico.center[1] }
-  const porticoApproach = { x: portico.x - 5.6, z: portico.z + 3.6 }
+  // Look back toward the sea from the high side of the ruined frame.
+  const porticoApproach = { x: portico.x + 8.5, z: portico.z + 8.2 }
   expect(
     await page.evaluate(() =>
       window.__CORD_AND_CROSSING_DEBUG__!.unlockPortico(),
@@ -195,9 +196,9 @@ test('captures the five staged visual-pass views', async ({ page }) => {
     page,
     camera,
     porticoApproach,
-    { x: portico.x, z: portico.z - 2.6 },
+    { x: portico.x - 3.7, z: portico.z + 4.75 },
     0.12,
-    5.9,
+    6.4,
   )
   await page.waitForFunction(
     () => window.__CORD_AND_CROSSING_DEBUG__!.getPorticoScreenInView(),
@@ -223,8 +224,8 @@ test('captures the five staged visual-pass views', async ({ page }) => {
     { timeout: 10_000 },
   )
   // The new scene mounts a fresh CameraRig with its own orbit.
-  const hollowApproach = { x: -6.3, z: -17.5 }
-  const hollowInterior = { x: 0.5, z: -7 }
+  const hollowApproach = { x: -2, z: -16 }
+  const hollowInterior = { x: 1.5, z: -6 }
   await teleportAndWait(page, hollowApproach)
   await facePoint(page, initialOrbit, hollowApproach, hollowInterior, 0.19)
   await capture(page, '05-crossing-hollow.png', [

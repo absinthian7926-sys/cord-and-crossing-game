@@ -53,6 +53,7 @@ test('records M7 performance at every required scene and tier', async ({
   await startGame(page, { newGame: true })
   const tiers: readonly QualityLevel[] = ['Low', 'Medium', 'High']
   const results: Record<string, Sample> = {}
+  const postSamples: Record<string, { off: Sample; on: Sample }> = {}
   const postCosts: Record<string, { spawnMs: number; campMs: number }> = {}
 
   for (const tier of tiers) {
@@ -82,6 +83,7 @@ test('records M7 performance at every required scene and tier', async ({
         window.__CORD_AND_CROSSING_DEBUG__!.setPostEnabled(true),
       )
       const on = await sample(page, `${tier} spawn post on`)
+      postSamples[`${tier}.spawn`] = { off, on }
       postCosts[tier] = {
         spawnMs: on.frameTimeMeanMs - off.frameTimeMeanMs,
         campMs: 0,
@@ -132,6 +134,7 @@ test('records M7 performance at every required scene and tier', async ({
         window.__CORD_AND_CROSSING_DEBUG__!.setPostEnabled(true),
       )
       const on = await sample(page, `${tier} camp post on`)
+      postSamples[`${tier}.camp`] = { off, on }
       postCosts[tier].campMs = on.frameTimeMeanMs - off.frameTimeMeanMs
     }
 
@@ -200,6 +203,7 @@ test('records M7 performance at every required scene and tier', async ({
     viewport: page.viewportSize(),
     browser,
     results,
+    postSamples,
     postCosts,
   }
   await mkdir(resolve(process.cwd(), 'output', 'playwright'), {
